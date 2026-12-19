@@ -1,0 +1,327 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  PHARMACIST
+  CASHIER
+}
+
+enum Category {
+  TABLET
+  SYRUP
+  INJECTION
+  CAPSULE
+  CREAM
+  DROPS
+  POWDER
+  DEVICE
+  OTHER
+}
+
+enum UnitType {
+  STRIP
+  BOTTLE
+  BOX
+  PIECE
+  VIAL
+  TUBE
+  SACHET
+}
+
+enum MovementType {
+  IN
+  OUT
+  ADJUSTMENT
+  RETURN
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  CREDIT
+  CARD
+}
+
+enum ReturnReason {
+  WRONG_MEDICINE
+  DOCTOR_CHANGED
+  DAMAGED
+  EXPIRED
+  OTHER
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  email     String?  @unique
+  password  String
+  role      UserRole @default(CASHIER)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  activityLog ActivityLog[]
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+}
+
+model Medicine {
+  id            String   @id @default(cuid())
+  name          String
+  genericName   String?
+  manufacturer  String?
+  category      Category @default(TABLET)
+  unitType      UnitType @default(STRIP)
+  unitsPerPack  Int      @default(10)
+  hsnCode       String?
+  requiresRx    Boolean  @default(false)
+  minStockLevel Int      @default(10)
+  rackLocation  String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  batches   Batch[]
+  saleItems SaleItem[]
+
+  @@index([name])
+}
+
+model Batch {
+  id              String    @id @default(cuid())
+  medicineId      String
+  medicine        Medicine  @relation(fields: [medicineId], references: [id])
+  supplierId      String?
+  supplier        Supplier? @relation(fields: [supplierId], references: [id])
+  batchNumber     String
+  expiryDate      DateTime
+  quantityIn      Int
+  quantityLeft    Int
+  purchasePrice   Float
+  mrp             Float
+  sellingPrice    Float
+  supplierInvoice String?
+  note            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  stockMovements StockMovement[]
+  saleItems      SaleItem[]
+
+  @@index([expiryDate])
+  @@index([batchNumber])
+}
+
+model StockMovement {
+  id        String       @id @default(cuid())
+  batchId   String
+  batch     Batch        @relation(fields: [batchId], references: [id])
+  type      MovementType
+  quantity  Int
+  reason    String?
+  saleId    String?
+  userId    String
+  createdAt DateTime     @default(now())
+
+  @@index([createdAt])
+}
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  contact   String?
+  phone     String?
+  email     String?
+  gstNumber String?
+  address   String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  batches Batch[]
+}
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?  @unique
+  address   String?
+  isWalkIn  Boolean  @default(false)
+  creditLimit Float  @default(0)
+  openingBalance Float @default(0)
+  notes     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  sales     Sale[]
+  heldBills HeldBill[]
+  payments  CustomerPayment[]
+
+  @@index([phone])
+}
+
+model CustomerPayment {
+  id          String      @id @default(cuid())
+  customerId  String
+  customer    Customer    @relation(fields: [customerId], references: [id])
+  saleId      String?
+  sale        Sale?       @relation(fields: [saleId], references: [id])
+  amount      Float
+  paymentMode PaymentMode @default(CASH)
+  reference   String?
+  note        String?
+  collectedBy String
+  createdAt   DateTime    @default(now())
+
+  @@index([customerId, createdAt])
+  @@index([saleId, createdAt])
+}
+
+model Sale {
+  id              String      @id @default(cuid())
+  billNumber      String      @unique @default(cuid())
+  customerId      String?
+  customer        Customer?   @relation(fields: [customerId], references: [id])
+  subtotal        Float
+  discountAmount  Float       @default(0)
+  discountPercent Float       @default(0)
+  taxAmount       Float       @default(0)
+  totalAmount     Float
+  paymentMode     PaymentMode @default(CASH)
+  amountPaid      Float
+  changeReturned  Float       @default(0)
+  upiReference    String?
+  isCredit        Boolean     @default(false)
+  prescriptionId  String?
+  shiftId         String?
+  isHeld          Boolean     @default(false)
+  isVoided        Boolean     @default(false)
+  voidReason      String?
+  voidedBy        String?
+  notes           String?
+  userId          String
+  createdAt       DateTime    @default(now())
+
+  saleItems   SaleItem[]
+  customerPayments CustomerPayment[]
+  prescription Prescription?
+  returns     Return[]
+
+  @@index([createdAt])
+}
+
+model SaleItem {
+  id               String   @id @default(cuid())
+  saleId           String
+  sale             Sale     @relation(fields: [saleId], references: [id])
+  medicineId       String
+  medicine         Medicine @relation(fields: [medicineId], references: [id])
+  batchId          String
+  batch            Batch    @relation(fields: [batchId], references: [id])
+  quantity         Int
+  isLoose          Boolean  @default(false)
+  pricePerUnit     Float
+  loosePricePerUnit Float?
+  totalPrice       Float
+}
+model HeldBill {
+  id          String   @id @default(cuid())
+  holdNumber  String   @unique
+  items       Json
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id])
+  subtotal    Float
+  discount    Float    @default(0)
+  note        String?
+  heldBy      String
+  heldAt      DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Prescription {
+  id         String   @id @default(cuid())
+  saleId     String?  @unique
+  sale       Sale?    @relation(fields: [saleId], references: [id])
+  customerId String?
+  imageUrl   String
+  doctorName String?
+  isVerified Boolean  @default(false)
+  uploadedBy String
+  createdAt  DateTime @default(now())
+}
+
+model Return {
+  id              String      @id @default(cuid())
+  returnNumber    String      @unique
+  originalSaleId  String
+  originalSale    Sale        @relation(fields: [originalSaleId], references: [id])
+  reason          String
+  refundAmount    Float
+  refundMode      PaymentMode
+  processedBy     String
+  items           ReturnItem[]
+  createdAt       DateTime    @default(now())
+}
+
+model ReturnItem {
+  id           String  @id @default(cuid())
+  returnId     String
+  return       Return  @relation(fields: [returnId], references: [id])
+  saleItemId   String
+  medicineId   String
+  batchId      String
+  quantity     Int
+  pricePerUnit Float
+  totalPrice   Float
+}
+
+model Shift {
+  id           String   @id @default(cuid())
+  userId       String
+  openingCash  Float
+  closingCash  Float?
+  expectedCash Float?
+  difference   Float?
+  startedAt    DateTime @default(now())
+  endedAt      DateTime?
+  isActive     Boolean  @default(true)
+  cashSales    Float    @default(0)
+  upiSales     Float    @default(0)
+  cardSales    Float    @default(0)
+  creditSales  Float    @default(0)
+  totalReturns Float    @default(0)
+  totalBills   Int      @default(0)
+  notes        String?
+}
+
+model DayClose {
+  id          String   @id @default(cuid())
+  date        DateTime @unique
+  totalSales  Float
+  cashSales   Float
+  upiSales    Float
+  cardSales   Float
+  creditSales Float
+  totalReturns Float
+  totalBills  Int
+  openingCash Float
+  closingCash Float
+  expectedCash Float
+  difference  Float
+  closedBy    String
+  createdAt   DateTime @default(now())
+}
