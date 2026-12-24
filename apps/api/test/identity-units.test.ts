@@ -56,10 +56,13 @@ describe('PIN', () => {
 });
 
 describe('permissions', () => {
-  it('lets only a pharmacist sign off prescriptions, even over the owner', () => {
-    expect(can('PHARMACIST', 'rx.signoff')).toBe(true);
+  it('grants Rx sign-off only from a verified pharmacist registration, never from a role', () => {
+    expect(can('PHARMACIST', 'rx.signoff')).toBe(false);
     expect(can('OWNER', 'rx.signoff')).toBe(false);
-    expect(can('STAFF', 'rx.signoff')).toBe(false);
+    expect(can('PHARMACIST', 'rx.signoff', true)).toBe(true);
+    // Village owner who is the registered pharmacist:
+    expect(can('OWNER', 'rx.signoff', true)).toBe(true);
+    expect(permissionsOf('OWNER', true)).toContain('staff.manage');
   });
 
   it('lets only the owner manage staff', () => {

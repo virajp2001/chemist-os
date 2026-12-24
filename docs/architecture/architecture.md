@@ -455,6 +455,8 @@ ADR-007 is kept, with the fixes below.
 - Phone OTP (WhatsApp template, then SMS).
 - 15-minute JWT per audience; rotating, device-bound refresh tokens; `token_version`.
 - 4-digit staff PIN; **pharmacist sign-off PIN** (separate, locally verifiable) for H1/X lines and Rx verification.
+- **Rx sign-off comes only from an ops-verified pharmacist registration** linked to the member (decided R0-S4), never from a role the owner can assign. A village owner who is the registered pharmacist gets the duty on top of OWNER; a PHARMACIST-role member without a verified registration does not.
+- **Ops roles** (LICENCE_REVIEWER = maker, LICENCE_APPROVER = checker) are granted only by an owner-run script. The approver must differ from the reviewer, the submitter and any member of the shop. The database re-checks the grant in the queue RLS policy, so setting the ops context alone shows nothing.
 - Ops console: SSO + WebAuthn, with roles (licence reviewer, catalog curator, regulatory editor, grievance officer, support, finance, super-admin) and **maker-checker** for licence approval, schedule assignment, channel-policy changes and kill switches.
 
 **Authorization:**

@@ -31,6 +31,15 @@ export const ErrorCode = {
   PIN_INVALID: 'PIN_INVALID',
   PIN_TOO_WEAK: 'PIN_TOO_WEAK',
   PIN_LOCKED: 'PIN_LOCKED',
+  // Shop onboarding and verification
+  /** This licence number is already registered to another shop on the platform. */
+  LICENCE_ALREADY_REGISTERED: 'LICENCE_ALREADY_REGISTERED',
+  /** Something required for verification is missing; details.missing lists what. */
+  ONBOARDING_INCOMPLETE: 'ONBOARDING_INCOMPLETE',
+  /** Shop details are locked while a verification request is open or after verification. */
+  SHOP_LOCKED: 'SHOP_LOCKED',
+  /** Maker-checker: the approver must be a different person from the reviewer and the shop. */
+  FOUR_EYES_REQUIRED: 'FOUR_EYES_REQUIRED',
   // Pharmacy rules (used from R1)
   RX_REQUIRED: 'RX_REQUIRED',
   BATCH_EXPIRED: 'BATCH_EXPIRED',

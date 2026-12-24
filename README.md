@@ -43,6 +43,23 @@ POST /auth/otp/request | /auth/otp/verify | /auth/refresh | /auth/logout | /auth
 GET|PATCH /me
 GET|POST /shops/:shopId/staff      PATCH /shops/:shopId/staff/:membershipId   (owner)
 PUT /shops/:shopId/me/pin          POST /shops/:shopId/me/pin/verify          (any member)
+
+Shop onboarding and verification (R0-S4)
+GET  /ref/states                   GET /ref/states/:code/districts            (public)
+POST /shops                        GET|PATCH /shops/:shopId                   (create: any signed-in person)
+PUT  /shops/:shopId/location       POST|DELETE /shops/:shopId/licences[/:id]  (owner)
+POST /shops/:shopId/pharmacists    PATCH /shops/:shopId/pharmacists/:id       (owner)
+POST /shops/:shopId/verification   POST /shops/:shopId/verification/withdraw  (owner)
+GET  /ops/verifications[/:id]      POST /ops/verifications/:id/review|approve|reject   (ops, maker-checker)
+```
+
+Reference data and ops roles are loaded by the schema owner, never through the API:
+
+```bash
+# Districts: download "All Districts" (CSV) from https://lgdirectory.gov.in, check with --dry-run first.
+pnpm --filter @chemist/api ref:import-districts -- path/to/districts.csv --dry-run
+# Ops staff (the person must have logged in once):
+pnpm --filter @chemist/api ops:grant -- 98765 43210 LICENCE_REVIEWER --by "Your name"
 ```
 
 Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain, OTP login, sessions, staff and PINs) against throwaway PostGIS and Valkey containers; Docker must be running.

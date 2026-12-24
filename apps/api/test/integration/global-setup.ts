@@ -39,6 +39,9 @@ export default async function setup(project: TestProject) {
     for (const folder of folders) {
       await client.query(await readFile(join(migrationsDir, folder, 'migration.sql'), 'utf8'));
     }
+    // Synthetic districts for tests only (real ones come from the LGD import script).
+    await client.query(`INSERT INTO ref.district (lgd_code, state_code, name) VALUES
+      (170, 'UP', 'Test District A'), (171, 'UP', 'Test District B'), (990001, 'BR', 'Test District C')`);
   } finally {
     await client.end();
   }

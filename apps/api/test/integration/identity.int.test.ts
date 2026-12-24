@@ -474,7 +474,10 @@ describe('logs', () => {
     const all = api.logs.join('\n');
     expect(api.logs.length).toBeGreaterThan(10);
     for (const s of secrets) {
-      expect(all.includes(s), `log leaked a secret ending in ${s.slice(-3)}`).toBe(false);
+      // Numeric secrets (codes, phones) must stand alone: a 6-digit code can occur by chance inside a
+      // 13-digit epoch timestamp, which is not a leak.
+      const leaked = /^\d+$/.test(s) ? new RegExp(`(?<!\\d)${s}(?!\\d)`).test(all) : all.includes(s);
+      expect(leaked, `log leaked a secret ending in ${s.slice(-3)}`).toBe(false);
     }
   });
 });

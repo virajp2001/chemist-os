@@ -26,8 +26,6 @@ export interface IdentityRoutesOptions {
 
 export async function identityRoutes(app: FastifyInstance, opts: IdentityRoutesOptions): Promise<void> {
   const { otp, sessions, staff, guards } = opts;
-  app.decorateRequest('auth', null);
-  app.decorateRequest('shopAccess', null);
   const authenticated = { preHandler: [guards.authenticate] };
 
   // ── Login ──

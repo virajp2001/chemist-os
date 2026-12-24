@@ -18,6 +18,8 @@ export interface ShopAccess {
   shopId: string;
   membershipId: string;
   role: MembershipRole;
+  /** Has an active, verified pharmacist record in this shop. */
+  isPharmacist: boolean;
 }
 
 declare module 'fastify' {
@@ -59,17 +61,32 @@ export function createAuthGuards(deps: GuardDeps) {
       const cached = await redis.get(key);
       if (cached === 'none') return null;
       if (cached) {
-        const [membershipId, role] = cached.split(':');
-        return { shopId, membershipId: membershipId!, role: role as MembershipRole };
+        const [membershipId, role, pharmacist] = cached.split(':');
+        return { shopId, membershipId: membershipId!, role: role as MembershipRole, isPharmacist: pharmacist === '1' };
       }
     } catch (err) {
       log.warn({ err }, 'cache unavailable; reading membership from database');
     }
     const m = await withShop(db, shopId, (tx) =>
-      tx.membership.findFirst({ where: { personId, active: true }, select: { id: true, role: true } })
+      tx.membership.findFirst({
+        where: { personId, active: true },
+        select: {
+          id: true,
+          role: true,
+          pharmacists: { where: { active: true, verificationStatus: 'VERIFIED' }, select: { id: true }, take: 1 }
+        }
+      })
     );
-    await redis.set(key, m ? `${m.id}:${m.role}` : 'none', 'EX', MEMBERSHIP_CACHE_SECONDS).catch(() => undefined);
-    return m ? { shopId, membershipId: m.id, role: m.role } : null;
+    const access = m ? { shopId, membershipId: m.id, role: m.role, isPharmacist: m.pharmacists.length > 0 } : null;
+    await redis
+      .set(
+        key,
+        access ? `${access.membershipId}:${access.role}:${access.isPharmacist ? 1 : 0}` : 'none',
+        'EX',
+        MEMBERSHIP_CACHE_SECONDS
+      )
+      .catch(() => undefined);
+    return access;
   }
 
   return {
@@ -93,7 +110,8 @@ export function createAuthGuards(deps: GuardDeps) {
         const shopId = (req.params as { shopId?: string }).shopId ?? '';
         const access = isUuid(shopId) ? await membershipOf(shopId, auth.personId) : null;
         if (!access) throw forbidden('You do not have access to this shop');
-        if (permission && !can(access.role, permission)) throw forbidden('Your role does not allow this');
+        if (permission && !can(access.role, permission, access.isPharmacist))
+          throw forbidden('Your role does not allow this');
         req.shopAccess = access;
       };
     },

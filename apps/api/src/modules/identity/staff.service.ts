@@ -54,7 +54,10 @@ export function createStaffService(deps: StaffServiceDeps) {
         if (!person) throw notFound('Person not found');
         const memberships = await tx.membership.findMany({
           where: { personId, active: true },
-          include: { shop: { select: { name: true, status: true } } },
+          include: {
+            shop: { select: { name: true, status: true } },
+            pharmacists: { where: { active: true, verificationStatus: 'VERIFIED' }, select: { id: true }, take: 1 }
+          },
           orderBy: { shop: { name: 'asc' } }
         });
         return {
@@ -71,7 +74,7 @@ export function createStaffService(deps: StaffServiceDeps) {
             membershipId: m.id,
             role: m.role,
             hasPin: m.pinHash !== null,
-            permissions: permissionsOf(m.role)
+            permissions: permissionsOf(m.role, m.pharmacists.length > 0)
           }))
         };
       });

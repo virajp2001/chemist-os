@@ -18,7 +18,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "shop", "platform"]
+  schemas  = ["identity", "shop", "platform", "ref"]
 }
 
 // ───────────────────────────── identity ─────────────────────────────
@@ -59,6 +59,7 @@ model Person {
 
   memberships Membership[]
   sessions    Session[]
+  opsRoles    OpsRoleGrant[]
 
   @@map("person")
   @@schema("identity")
@@ -112,6 +113,31 @@ model Session {
   @@schema("identity")
 }
 
+enum OpsRole {
+  /// Checks licence and pharmacist documents; recommends approve or reject (maker).
+  LICENCE_REVIEWER
+  /// Gives the final approval on a recommendation made by someone else (checker).
+  LICENCE_APPROVER
+
+  @@map("ops_role")
+  @@schema("identity")
+}
+
+/// Platform operations staff. Granted only by a database owner script, never through the API.
+model OpsRoleGrant {
+  personId  String    @map("person_id") @db.Uuid
+  role      OpsRole
+  grantedAt DateTime  @default(now()) @map("granted_at") @db.Timestamptz(3)
+  grantedBy String?   @map("granted_by") @db.VarChar(80)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@id([personId, role])
+  @@map("ops_role_grant")
+  @@schema("identity")
+}
+
 // ─────────────────────────────── shop ───────────────────────────────
 
 enum ShopStatus {
@@ -159,6 +185,29 @@ enum LicenceForm {
   @@schema("shop")
 }
 
+enum VerifiedVia {
+  /// Online National Drugs Licensing System.
+  ONDLS
+  STATE_PORTAL
+  /// Paper document checked by a reviewer.
+  MANUAL
+
+  @@map("verified_via")
+  @@schema("shop")
+}
+
+enum VerificationRequestState {
+  SUBMITTED
+  /// A reviewer recommended approval; waiting for a different approver.
+  RECOMMENDED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+
+  @@map("verification_request_state")
+  @@schema("shop")
+}
+
 enum VerificationStatus {
   PENDING
   VERIFIED
@@ -188,14 +237,18 @@ model Shop {
   timezone          String                                 @default("Asia/Kolkata")
   gstStatus         GstStatus                              @default(UNREGISTERED) @map("gst_status")
   gstin             String?                                @db.VarChar(15)
+  verifiedAt        DateTime?                              @map("verified_at") @db.Timestamptz(3)
   createdAt         DateTime                               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime                               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships Membership[]
-  licences    DrugLicence[]
-  pharmacists Pharmacist[]
-  auditHead   AuditHead?
-  auditLog    AuditEntry[]
+  memberships          Membership[]
+  licences             DrugLicence[]
+  pharmacists          Pharmacist[]
+  auditHead            AuditHead?
+  auditLog             AuditEntry[]
+  verificationRequests VerificationRequest[]
+  state                State                 @relation(fields: [stateCode], references: [code], onDelete: Restrict)
+  district             District              @relation(fields: [districtLgdCode], references: [lgdCode], onDelete: Restrict)
 
   @@index([districtLgdCode])
   @@map("shop")
@@ -212,6 +265,9 @@ model DrugLicence {
   validTo            DateTime           @map("valid_to") @db.Date
   verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
   verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(3)
+  verifiedVia        VerifiedVia?       @map("verified_via")
+  /// Ops person who approved the verification.
+  verifiedBy         String?            @map("verified_by") @db.Uuid
   createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -226,14 +282,17 @@ model DrugLicence {
 
 /// Registered pharmacist on record for a shop (may or may not use the app).
 model Pharmacist {
-  shopId         String   @map("shop_id") @db.Uuid
-  id             String   @db.Uuid
-  fullName       String   @map("full_name")
-  councilState   String   @map("council_state") @db.VarChar(3)
-  registrationNo String   @map("registration_no")
-  membershipId   String?  @map("membership_id") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  shopId             String             @map("shop_id") @db.Uuid
+  id                 String             @db.Uuid
+  fullName           String             @map("full_name")
+  councilState       String             @map("council_state") @db.VarChar(3)
+  registrationNo     String             @map("registration_no")
+  membershipId       String?            @map("membership_id") @db.Uuid
+  active             Boolean            @default(true)
+  verificationStatus VerificationStatus @default(PENDING) @map("verification_status")
+  verifiedAt         DateTime?          @map("verified_at") @db.Timestamptz(3)
+  createdAt          DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   shop       Shop        @relation(fields: [shopId], references: [id], onDelete: Restrict)
   membership Membership? @relation(fields: [shopId, membershipId], references: [shopId, id], onDelete: Restrict)
@@ -242,6 +301,71 @@ model Pharmacist {
   @@unique([shopId, councilState, registrationNo])
   @@map("pharmacist")
   @@schema("shop")
+}
+
+/// A shop asking ops to verify its licences and pharmacists (maker-checker review).
+model VerificationRequest {
+  shopId          String                   @map("shop_id") @db.Uuid
+  id              String                   @db.Uuid
+  state           VerificationRequestState @default(SUBMITTED)
+  /// Equals shop_id while the request is open, NULL once closed: at most one open request per shop.
+  openShopId      String?                  @unique @map("open_shop_id") @db.Uuid
+  submittedBy     String                   @map("submitted_by") @db.Uuid
+  submittedAt     DateTime                 @default(now()) @map("submitted_at") @db.Timestamptz(3)
+  reviewedBy      String?                  @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?                @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote      String?                  @map("review_note") @db.VarChar(500)
+  verifiedVia     VerifiedVia?             @map("verified_via")
+  decidedBy       String?                  @map("decided_by") @db.Uuid
+  decidedAt       DateTime?                @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?                  @map("rejection_reason") @db.VarChar(500)
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Restrict)
+
+  @@id([shopId, id])
+  @@index([state, submittedAt])
+  @@map("verification_request")
+  @@schema("shop")
+}
+
+// ─────────────────────────────── ref ────────────────────────────────
+
+enum StateKind {
+  STATE
+  UNION_TERRITORY
+
+  @@map("state_kind")
+  @@schema("ref")
+}
+
+/// States and union territories. code = ISO 3166-2:IN without the "IN-" prefix.
+model State {
+  code    String    @id @db.VarChar(3)
+  name    String
+  kind    StateKind
+  /// GST state code (first two GSTIN digits). Filled from the official GST list when loaded.
+  gstCode String?   @map("gst_code") @db.Char(2)
+
+  districts District[]
+  shops     Shop[]
+
+  @@map("state")
+  @@schema("ref")
+}
+
+/// Districts from the Local Government Directory (lgdirectory.gov.in), loaded by scripts/import-lgd-districts.ts.
+model District {
+  lgdCode    Int      @id @map("lgd_code")
+  stateCode  String   @map("state_code") @db.VarChar(3)
+  name       String
+  importedAt DateTime @default(now()) @map("imported_at") @db.Timestamptz(3)
+
+  state State  @relation(fields: [stateCode], references: [code], onDelete: Restrict)
+  shops Shop[]
+
+  @@index([stateCode, name])
+  @@map("district")
+  @@schema("ref")
 }
 
 // ───────────────────────────── platform ─────────────────────────────

@@ -20,5 +20,10 @@ export default tseslint.config(
     files: ['**/test/**'],
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' }
   },
+  {
+    // Operator CLI scripts report to the terminal; the API itself logs only through the redacting logger.
+    files: ['apps/*/scripts/**'],
+    rules: { 'no-console': 'off' }
+  },
   prettier
 );

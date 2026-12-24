@@ -19,6 +19,10 @@ export interface IdentityDeps {
 
 /** Wire the identity module: OTP login, sessions, /me, staff and PINs. Returns the guards for other modules. */
 export async function registerIdentity(app: FastifyInstance, config: Config, deps: IdentityDeps) {
+  // Declared once at the root so every module sees the same request shape.
+  app.decorateRequest('auth', null);
+  app.decorateRequest('shopAccess', null);
+
   const crypto = createPiiCrypto({ blindIndexKey: config.PHONE_HASH_KEY, encryptionKey: config.PII_ENCRYPTION_KEY });
   const tokens = createTokenService(config.AUTH_TOKEN_SECRET);
   const sessions = createSessionService({ db: deps.db, redis: deps.redis, crypto, tokens, log: app.log });
@@ -39,7 +43,7 @@ export async function registerIdentity(app: FastifyInstance, config: Config, dep
     guards,
     otpIpLimitPerHour: config.OTP_IP_LIMIT_PER_HOUR
   });
-  return { guards, tokens, sessions };
+  return { guards, tokens, sessions, crypto };
 }
 
 export { DevOtpSender, type OtpSender } from './otp.sender.js';
