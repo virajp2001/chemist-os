@@ -1,0 +1,24 @@
+{
+  "name": "@chemist/contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API contracts shared by the server and all apps: error codes and zod schemas",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

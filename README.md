@@ -10,21 +10,38 @@ The licensed chemist is always the seller of record; the platform is the softwar
 
 ## Status
 
-Discovery and architecture are done (proposed, awaiting sign-off). The new platform has not been scaffolded yet.
+R0 Foundation is in progress (sprint R0-S1 done: monorepo, shared domain maths, API skeleton, CI). See [docs/delivery/r0-plan.md](docs/delivery/r0-plan.md).
 
-| Folder | What it is |
-|---|---|
-| [`docs/`](docs/) | Research, architecture and ADRs, code audit, operating model, open questions |
-| [`legacy/`](legacy/) | The earlier single-shop pharmacy app, kept as reference while its logic is ported. Not part of the new build. |
+| Folder                                      | What it is                                                                                                |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [`apps/api`](apps/api/)                     | HTTP API (Fastify 5 modular monolith)                                                                     |
+| [`packages/domain`](packages/domain/)       | Shared pharmacy maths: paise money, MRP-inclusive GST, pack/base units, Indian FY, expiry rules           |
+| [`packages/contracts`](packages/contracts/) | API contracts shared by server and apps: stable error codes, zod schemas                                  |
+| [`infra/`](infra/)                          | Local Docker Compose stack (PostgreSQL 17 + PostGIS)                                                      |
+| [`docs/`](docs/)                            | Research, architecture and ADRs, PRDs, sprint plans, operating model                                      |
+| [`legacy/`](legacy/)                        | The earlier single-shop pharmacy app, kept as reference while its logic is ported. Not part of the build. |
 
 Start with [docs/architecture/architecture.md](docs/architecture/architecture.md); its section K overrides earlier sections where they conflict.
 
+## Local development
+
+Requirements: Node 24, pnpm 12, Docker.
+
+```bash
+pnpm install
+pnpm db:up                              # PostgreSQL 17 + PostGIS on localhost:5433
+cp apps/api/.env.example apps/api/.env
+pnpm dev                                # API on http://localhost:3001 (GET /health, /health/ready)
+```
+
+Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check.
+
 ## Roadmap
 
-| Release | Goal |
-|---|---|
-| R0 Foundation | Monorepo, CI, phone-OTP identity, shop + licence, multi-tenancy, offline sync, medicine catalog seed |
-| R1 Dawa Counter | Purchase entry, batch stock, expiry alerts, udhaar, offline billing, returns, H1 register |
-| R2 Compliance & Purchase | Distributor bill import, payables, expiry returns, X/NDPS ledgers, recalls, GST reports |
-| R3 Dawa Khojo | Patient availability search and reserve-and-pickup |
-| R4–R6 | Refills, district scale, gated delivery, ecosystem integrations |
+| Release                  | Goal                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| R0 Foundation            | Monorepo, CI, phone-OTP identity, shop + licence, multi-tenancy, offline sync, medicine catalog seed |
+| R1 Dawa Counter          | Purchase entry, batch stock, expiry alerts, udhaar, offline billing, returns, H1 register            |
+| R2 Compliance & Purchase | Distributor bill import, payables, expiry returns, X/NDPS ledgers, recalls, GST reports              |
+| R3 Dawa Khojo            | Patient availability search and reserve-and-pickup                                                   |
+| R4–R6                    | Refills, district scale, gated delivery, ecosystem integrations                                      |

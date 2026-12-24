@@ -1,0 +1,11 @@
+legacy/
+docs/
+node_modules/
+dist/
+coverage/
+.turbo/
+pnpm-lock.yaml
+.github/modernize/
+# Root markdown files are notes; only the README is formatted.
+/*.md
+!/README.md
