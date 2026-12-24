@@ -10,13 +10,14 @@ The licensed chemist is always the seller of record; the platform is the softwar
 
 ## Status
 
-R0 Foundation is in progress (sprint R0-S1 done: monorepo, shared domain maths, API skeleton, CI). See [docs/delivery/r0-plan.md](docs/delivery/r0-plan.md).
+R0 Foundation is in progress (sprints R0-S1 to R0-S5 done: monorepo, data and tenancy, identity, shop onboarding, offline sync). See [docs/delivery/r0-plan.md](docs/delivery/r0-plan.md).
 
 | Folder                                      | What it is                                                                                                |
 | ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | [`apps/api`](apps/api/)                     | HTTP API (Fastify 5 modular monolith)                                                                     |
 | [`packages/domain`](packages/domain/)       | Shared pharmacy maths: paise money, MRP-inclusive GST, pack/base units, Indian FY, expiry rules           |
 | [`packages/contracts`](packages/contracts/) | API contracts shared by server and apps: stable error codes, zod schemas                                  |
+| [`packages/sync-core`](packages/sync-core/) | Offline sync client for the apps: hybrid logical clock, outbox, push/pull engine with backoff             |
 | [`infra/`](infra/)                          | Local Docker Compose stack (PostgreSQL 17 + PostGIS, Valkey cache)                                        |
 | [`docs/`](docs/)                            | Research, architecture and ADRs, PRDs, sprint plans, operating model                                      |
 | [`legacy/`](legacy/)                        | The earlier single-shop pharmacy app, kept as reference while its logic is ported. Not part of the build. |
@@ -51,6 +52,10 @@ PUT  /shops/:shopId/location       POST|DELETE /shops/:shopId/licences[/:id]  (o
 POST /shops/:shopId/pharmacists    PATCH /shops/:shopId/pharmacists/:id       (owner)
 POST /shops/:shopId/verification   POST /shops/:shopId/verification/withdraw  (owner)
 GET  /ops/verifications[/:id]      POST /ops/verifications/:id/review|approve|reject   (ops, maker-checker)
+
+Offline sync (R0-S5, ADR-007)
+POST /shops/:shopId/sync/push      idempotent commands by opId, applied in order   (owner, pharmacist, staff)
+GET  /shops/:shopId/sync/pull      change feed below the safe high-water mark      (same; login must be bound to the device)
 ```
 
 Reference data and ops roles are loaded by the schema owner, never through the API:
@@ -62,7 +67,7 @@ pnpm --filter @chemist/api ref:import-districts -- path/to/districts.csv --dry-r
 pnpm --filter @chemist/api ops:grant -- 98765 43210 LICENCE_REVIEWER --by "Your name"
 ```
 
-Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain, OTP login, sessions, staff and PINs) against throwaway PostGIS and Valkey containers; Docker must be running.
+Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain, OTP login, sessions, staff and PINs, onboarding, sync chaos tests) against throwaway PostGIS and Valkey containers; Docker must be running.
 
 The API connects as `chemist_app`, a role that cannot bypass row-level security. Every shop-owned query must go through `withShop()` (apps/api/src/db/tenancy.ts); without it, tenant tables return no rows.
 

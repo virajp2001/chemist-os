@@ -16,12 +16,14 @@ export const PERMISSIONS = [
   'khata.write',
   'registers.view',
   'reports.view',
-  'rx.signoff'
+  'rx.signoff',
+  /** Offline sync of a shop device. Not for AGENT_TEMP: the feed carries shop data. */
+  'sync.use'
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-const DAILY_COUNTER_WORK: Permission[] = ['shop.view', 'billing.create', 'stock.in', 'khata.write'];
+const DAILY_COUNTER_WORK: Permission[] = ['shop.view', 'billing.create', 'stock.in', 'khata.write', 'sync.use'];
 
 const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
   OWNER: new Set([

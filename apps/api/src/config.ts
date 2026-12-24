@@ -47,6 +47,8 @@ const configSchema = z.object({
    * carrier IP (CGNAT); the per-phone limits (3 per 15 min, 10 per day) are the real protection.
    */
   OTP_IP_LIMIT_PER_HOUR: z.coerce.number().int().positive().default(60),
+  /** OTP verify attempts per 15 minutes per client IP (wrong codes also burn the code after 5 tries per phone). */
+  OTP_VERIFY_IP_LIMIT_PER_15_MIN: z.coerce.number().int().positive().default(60),
   /** Set true behind a load balancer so client IPs come from X-Forwarded-For. */
   TRUST_PROXY: booleanString,
   APP_VERSION: z.string().default('dev'),

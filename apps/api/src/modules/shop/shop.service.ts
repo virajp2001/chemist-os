@@ -67,13 +67,14 @@ export function createShopService(deps: ShopServiceDeps) {
     return value;
   }
 
-  async function assertState(code: string, field: string) {
-    const state = await db.state.findUnique({ where: { code } });
+  /** `client` is the open transaction when there is one, so no second pool connection is taken. */
+  async function assertState(code: string, field: string, client: Db | Tx = db) {
+    const state = await client.state.findUnique({ where: { code } });
     if (!state) throw badRequest(`${field}: unknown state code "${code}"`);
   }
 
-  async function assertDistrict(stateCode: string, lgdCode: number) {
-    const district = await db.district.findUnique({ where: { lgdCode } });
+  async function assertDistrict(stateCode: string, lgdCode: number, client: Db | Tx = db) {
+    const district = await client.district.findUnique({ where: { lgdCode } });
     if (!district || district.stateCode !== stateCode) {
       throw badRequest('districtLgdCode: not a district of the selected state');
     }
@@ -87,6 +88,57 @@ export function createShopService(deps: ShopServiceDeps) {
     if (await openRequest(tx, shopId)) {
       throw locked('Verification is in progress; withdraw the request to make changes');
     }
+  }
+
+  /** Profile update inside an existing shop transaction (used by PATCH and by the offline sync command). */
+  async function updateInTx(
+    tx: Tx,
+    access: ShopAccess,
+    actorPersonId: string,
+    patch: {
+      name?: string | undefined;
+      addressLine?: string | undefined;
+      pincode?: string | undefined;
+      stateCode?: string | undefined;
+      districtLgdCode?: number | undefined;
+      tier?: ShopDetail['tier'] | undefined;
+      gstStatus?: GstStatus | undefined;
+      gstin?: string | null | undefined;
+    }
+  ): Promise<ShopDetail> {
+    if (patch.pincode !== undefined && !isValidPincode(patch.pincode)) {
+      throw badRequest('pincode: must be 6 digits, not starting with 0');
+    }
+    await assertEditable(tx, access.shopId);
+    const shop = await tx.shop.findUniqueOrThrow({ where: { id: access.shopId } });
+    const moving = patch.stateCode !== undefined || patch.districtLgdCode !== undefined;
+    if (moving && shop.status !== 'PENDING_VERIFICATION') {
+      throw locked('A verified shop cannot move: the drug licence belongs to the premises. Contact support.');
+    }
+    const stateCode = patch.stateCode ?? shop.stateCode;
+    const districtLgdCode = patch.districtLgdCode ?? shop.districtLgdCode;
+    if (moving) {
+      await assertState(stateCode, 'stateCode', tx);
+      await assertDistrict(stateCode, districtLgdCode, tx);
+    }
+    const gstStatus = patch.gstStatus ?? shop.gstStatus;
+    const gstin = checkGst(gstStatus, patch.gstin === undefined ? shop.gstin : patch.gstin);
+    await tx.shop.update({
+      where: { id: access.shopId },
+      data: {
+        ...(patch.name ? { name: patch.name } : {}),
+        ...(patch.addressLine ? { addressLine: patch.addressLine } : {}),
+        ...(patch.pincode ? { pincode: patch.pincode } : {}),
+        ...(patch.tier ? { tier: patch.tier } : {}),
+        stateCode,
+        districtLgdCode,
+        gstStatus,
+        gstin
+      }
+    });
+    const fields = Object.keys(patch).filter((k) => patch[k as keyof typeof patch] !== undefined);
+    await audit(tx, access.shopId, actorPersonId, 'shop.updated', 'shop', access.shopId, { fields });
+    return loadDetail(tx, access.shopId);
   }
 
   async function loadDetail(tx: Tx, shopId: string): Promise<ShopDetail> {
@@ -253,7 +305,7 @@ export function createShopService(deps: ShopServiceDeps) {
 
     detail: (access: ShopAccess) => withShop(db, access.shopId, (tx) => loadDetail(tx, access.shopId)),
 
-    async update(
+    update(
       access: ShopAccess,
       actorPersonId: string,
       patch: {
@@ -267,42 +319,10 @@ export function createShopService(deps: ShopServiceDeps) {
         gstin?: string | null | undefined;
       }
     ): Promise<ShopDetail> {
-      if (patch.pincode !== undefined && !isValidPincode(patch.pincode)) {
-        throw badRequest('pincode: must be 6 digits, not starting with 0');
-      }
-      return withShop(db, access.shopId, async (tx) => {
-        await assertEditable(tx, access.shopId);
-        const shop = await tx.shop.findUniqueOrThrow({ where: { id: access.shopId } });
-        const moving = patch.stateCode !== undefined || patch.districtLgdCode !== undefined;
-        if (moving && shop.status !== 'PENDING_VERIFICATION') {
-          throw locked('A verified shop cannot move: the drug licence belongs to the premises. Contact support.');
-        }
-        const stateCode = patch.stateCode ?? shop.stateCode;
-        const districtLgdCode = patch.districtLgdCode ?? shop.districtLgdCode;
-        if (moving) {
-          await assertState(stateCode, 'stateCode');
-          await assertDistrict(stateCode, districtLgdCode);
-        }
-        const gstStatus = patch.gstStatus ?? shop.gstStatus;
-        const gstin = checkGst(gstStatus, patch.gstin === undefined ? shop.gstin : patch.gstin);
-        await tx.shop.update({
-          where: { id: access.shopId },
-          data: {
-            ...(patch.name ? { name: patch.name } : {}),
-            ...(patch.addressLine ? { addressLine: patch.addressLine } : {}),
-            ...(patch.pincode ? { pincode: patch.pincode } : {}),
-            ...(patch.tier ? { tier: patch.tier } : {}),
-            stateCode,
-            districtLgdCode,
-            gstStatus,
-            gstin
-          }
-        });
-        const fields = Object.keys(patch).filter((k) => patch[k as keyof typeof patch] !== undefined);
-        await audit(tx, access.shopId, actorPersonId, 'shop.updated', 'shop', access.shopId, { fields });
-        return loadDetail(tx, access.shopId);
-      });
+      return withShop(db, access.shopId, (tx) => updateInTx(tx, access, actorPersonId, patch));
     },
+
+    updateInTx,
 
     async setLocation(
       access: ShopAccess,

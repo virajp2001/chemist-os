@@ -6,6 +6,7 @@ import { registerSecurity } from './plugins/security.js';
 import { healthRoutes, type ReadinessCheck } from './modules/health/health.routes.js';
 import { registerIdentity, type IdentityDeps } from './modules/identity/index.js';
 import { registerShop } from './modules/shop/index.js';
+import { registerSync } from './modules/sync/index.js';
 
 export interface AppDeps {
   /** Dependency checks for /health/ready, e.g. { database: () => pool.query('SELECT 1') }. */
@@ -61,7 +62,8 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Fast
 
   if (deps.identity) {
     const identity = await registerIdentity(app, config, deps.identity);
-    await registerShop(app, { db: deps.identity.db, redis: deps.identity.redis, ...identity });
+    const { shops } = await registerShop(app, { db: deps.identity.db, redis: deps.identity.redis, ...identity });
+    await registerSync(app, { db: deps.identity.db, guards: identity.guards, shops });
   }
 
   return app;

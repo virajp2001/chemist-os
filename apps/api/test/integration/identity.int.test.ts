@@ -41,6 +41,7 @@ async function startApi(redisClient: Cache, overrides: Record<string, string> = 
       LOG_LEVEL: 'info',
       RATE_LIMIT_MAX: '100000',
       OTP_IP_LIMIT_PER_HOUR: '100000',
+      OTP_VERIFY_IP_LIMIT_PER_15_MIN: '100000',
       ...overrides
     }),
     { identity: { db, redis: redisClient, otpSender: sender }, logStream: { write: (line) => void logs.push(line) } }

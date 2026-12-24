@@ -267,6 +267,15 @@ importers:
         specifier: ^1.2.1
         version: 1.2.1
 
+  packages/sync-core:
+    dependencies:
+      '@chemist/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@chemist/domain':
+        specifier: workspace:*
+        version: link:../domain
+
 packages:
 
   '@balena/dockerignore@1.0.2':

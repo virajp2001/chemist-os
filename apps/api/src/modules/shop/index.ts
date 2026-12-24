@@ -15,8 +15,9 @@ export interface ShopModuleDeps {
 }
 
 /** Shop onboarding, reference data and the ops verification queue. */
-export async function registerShop(app: FastifyInstance, deps: ShopModuleDeps): Promise<void> {
+export async function registerShop(app: FastifyInstance, deps: ShopModuleDeps) {
   const shops = createShopService({ ...deps, log: app.log });
   const verification = createVerificationService({ db: deps.db, shops, guards: deps.guards });
   await app.register(shopRoutes, { shops, verification, guards: deps.guards });
+  return { shops };
 }

@@ -18,7 +18,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "shop", "platform", "ref"]
+  schemas  = ["identity", "shop", "platform", "ref", "sync"]
 }
 
 // ───────────────────────────── identity ─────────────────────────────
@@ -417,4 +417,70 @@ model OutboxEvent {
   @@index([publishedAt, id])
   @@map("outbox")
   @@schema("platform")
+}
+
+// ───────────────────────────── sync (R0-S5, ADR-007) ─────────────────────────────
+
+enum SyncOpOutcome {
+  APPLIED
+  REJECTED
+
+  @@map("op_outcome")
+  @@schema("sync")
+}
+
+/// A device that syncs for a shop. Upserted on every push/pull; revoking it stops sync.
+model SyncDevice {
+  shopId           String    @map("shop_id") @db.Uuid
+  id               String    @db.Uuid
+  lastMembershipId String    @map("last_membership_id") @db.Uuid
+  appVersion       String?   @map("app_version") @db.VarChar(32)
+  firstSeenAt      DateTime  @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+  lastPushAt       DateTime? @map("last_push_at") @db.Timestamptz(3)
+  lastPullAt       DateTime? @map("last_pull_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@id([shopId, id])
+  @@map("device")
+  @@schema("sync")
+}
+
+/// Every command a device pushed, keyed by its opId. Makes push idempotent and keeps the outcome.
+model SyncOp {
+  shopId       String        @map("shop_id") @db.Uuid
+  opId         String        @map("op_id") @db.Uuid
+  deviceId     String        @map("device_id") @db.Uuid
+  membershipId String        @map("membership_id") @db.Uuid
+  type         String        @db.VarChar(64)
+  /// sha256 of type + canonical JSON payload; a reused opId with a different command is refused.
+  payloadHash  Bytes         @map("payload_hash")
+  hlc          String        @db.VarChar(64)
+  outcome      SyncOpOutcome
+  code         String?       @db.VarChar(64)
+  message      String?       @db.VarChar(300)
+  flags        String[]      @default([])
+  result       Json?
+  receivedAt   DateTime      @default(now()) @map("received_at") @db.Timestamptz(3)
+
+  @@id([shopId, opId])
+  @@index([shopId, deviceId, receivedAt])
+  @@map("op_log")
+  @@schema("sync")
+}
+
+/// Change feed for pull, written only by triggers. Read in (txid, id) order below the safe high-water mark.
+model SyncChange {
+  shopId    String              @map("shop_id") @db.Uuid
+  id        BigInt              @default(autoincrement())
+  txid      Unsupported("xid8") @default(dbgenerated("pg_current_xact_id()"))
+  entity    String              @db.VarChar(40)
+  entityId  String              @map("entity_id") @db.Uuid
+  op        String              @db.VarChar(6)
+  data      Json?
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([shopId, id])
+  @@index([shopId, txid, id])
+  @@map("change_log")
+  @@schema("sync")
 }

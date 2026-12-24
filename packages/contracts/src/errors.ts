@@ -40,6 +40,14 @@ export const ErrorCode = {
   SHOP_LOCKED: 'SHOP_LOCKED',
   /** Maker-checker: the approver must be a different person from the reviewer and the shop. */
   FOUR_EYES_REQUIRED: 'FOUR_EYES_REQUIRED',
+  /** Sync: the deviceId in the request is not the device this session is bound to. */
+  DEVICE_MISMATCH: 'DEVICE_MISMATCH',
+  /** Sync: this opId was already used for a different command. */
+  OP_ID_REUSED: 'OP_ID_REUSED',
+  /** Sync: the server does not know this command type (client is newer than server). */
+  UNKNOWN_COMMAND: 'UNKNOWN_COMMAND',
+  /** Sync: the pull cursor is malformed or not from this server. */
+  INVALID_CURSOR: 'INVALID_CURSOR',
   // Pharmacy rules (used from R1)
   RX_REQUIRED: 'RX_REQUIRED',
   BATCH_EXPIRED: 'BATCH_EXPIRED',

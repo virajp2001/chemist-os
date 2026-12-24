@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { plainText } from './text.js';
 
 export const shopTierSchema = z.enum(['VILLAGE', 'T3', 'T2', 'T1']);
 export const gstStatusSchema = z.enum(['REGISTERED', 'COMPOSITION', 'UNREGISTERED']);
@@ -22,7 +23,7 @@ const stateCode = z
   .toUpperCase()
   .regex(/^[A-Z]{2,3}$/, 'state code like "UP"');
 const isoDate = z.iso.date();
-const text = (max: number) => z.string().trim().min(1).max(max);
+const text = plainText;
 
 // ── Reference data ─────────────────────────────────────────────────────────
 

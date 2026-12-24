@@ -21,6 +21,7 @@ describe('parseConfig', () => {
       CORS_ORIGINS: [],
       RATE_LIMIT_MAX: 300,
       OTP_IP_LIMIT_PER_HOUR: 60,
+      OTP_VERIFY_IP_LIMIT_PER_15_MIN: 60,
       TRUST_PROXY: false,
       OTP_PROVIDER: 'dev',
       OTP_DEV_ECHO: false

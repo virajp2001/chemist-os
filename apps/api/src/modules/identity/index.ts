@@ -41,7 +41,8 @@ export async function registerIdentity(app: FastifyInstance, config: Config, dep
     sessions,
     staff,
     guards,
-    otpIpLimitPerHour: config.OTP_IP_LIMIT_PER_HOUR
+    otpIpLimitPerHour: config.OTP_IP_LIMIT_PER_HOUR,
+    otpVerifyIpLimitPer15Min: config.OTP_VERIFY_IP_LIMIT_PER_15_MIN
   });
   return { guards, tokens, sessions, crypto };
 }

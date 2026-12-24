@@ -1,0 +1,26 @@
+{
+  "name": "@chemist/sync-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client side of offline sync: hybrid logical clock, outbox, cursor store, HTTP transport and the push-then-pull engine",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chemist/contracts": "workspace:*",
+    "@chemist/domain": "workspace:*"
+  }
+}

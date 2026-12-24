@@ -22,6 +22,7 @@ export interface IdentityRoutesOptions {
   staff: StaffService;
   guards: AuthGuards;
   otpIpLimitPerHour: number;
+  otpVerifyIpLimitPer15Min: number;
 }
 
 export async function identityRoutes(app: FastifyInstance, opts: IdentityRoutesOptions): Promise<void> {
@@ -38,15 +39,19 @@ export async function identityRoutes(app: FastifyInstance, opts: IdentityRoutesO
     }
   );
 
-  app.post('/auth/otp/verify', { config: { rateLimit: { max: 60, timeWindow: '15 minutes' } } }, async (req) => {
-    const body = validate(otpVerifyBodySchema, req.body);
-    const phone = await otp.verify(body.phone, body.code);
-    return sessions.login(phone, {
-      deviceId: body.deviceId,
-      deviceName: body.deviceName,
-      userAgent: req.headers['user-agent']
-    });
-  });
+  app.post(
+    '/auth/otp/verify',
+    { config: { rateLimit: { max: opts.otpVerifyIpLimitPer15Min, timeWindow: '15 minutes' } } },
+    async (req) => {
+      const body = validate(otpVerifyBodySchema, req.body);
+      const phone = await otp.verify(body.phone, body.code);
+      return sessions.login(phone, {
+        deviceId: body.deviceId,
+        deviceName: body.deviceName,
+        userAgent: req.headers['user-agent']
+      });
+    }
+  );
 
   app.post('/auth/refresh', async (req) => {
     const body = validate(refreshBodySchema, req.body);

@@ -429,6 +429,14 @@ ADR-007 is kept, with the fixes below.
 - The change feed returns only rows with `row_version` below the **safe high-water mark**, derived from `pg_snapshot_xmin(pg_current_snapshot())`, tracked through an xid8 column per row.
 - It re-reads a small overlap window, and the client upserts idempotently.
 - A chaos test runs concurrent long transactions.
+- **Built in R0-S5:** feed rows are written by triggers (`sync.change_log`, cursor = (txid, id)). Ordering by transaction id alone can put two writes to the same row in the wrong order (an older transaction can write after a newer one commits), so every change carries a `version` (the feed row id, which grows with each write to a row) and the device applies a change only if its version is newer. With the xmin filter no overlap re-read is needed.
+- **R0-S5 security review, fixed in the sprint:** hostile payloads (deep nesting, NUL bytes, control characters) are refused per op instead of returning 500 or jamming the queue; database "bad data" errors (SQLSTATE 22/23) are rejected, not retried forever; a stored outcome is replayed only to the device that sent it and never to a member without the command's permission; feed columns are an allow-list; the app role cannot choose a feed position or un-revoke a device; the feed seed works under a non-superuser owner; cursors from beyond the database's transaction counter (after a restore elsewhere) force a resync; sync auth runs before the request body is read.
+- **Open items before the R1 pilot:**
+  - *Device control:* revoking a device must also revoke the sessions bound to it, and new devices should need owner approval (a member can otherwise log in again with a new device id). Belongs with device management in the Console.
+  - *Feed retention:* `sync.change_log` is never compacted yet. Add compaction (latest row per entity), snapshot bootstrap for new devices, and purge the data of deleted rows (DPDP data minimisation).
+  - *Operations:* a long-running write transaction anywhere in the cluster pauses pulls for every shop (correct, but a stall). Set `idle_in_transaction_session_timeout`, run ETL in chunks, alert on the oldest running transaction's age. After a logical restore or a logical-replication upgrade, truncate and re-seed the feed (devices resync automatically).
+  - *Temporary rules:* a command refused by a temporary state (e.g. edits locked during verification) is recorded as rejected; the app shows the reason and the user redoes it. Revisit if R1 commands need automatic re-queueing.
+  - *Abuse limits:* add a per-member sync rate limit (village shops share carrier IPs, so the per-IP limit is generous).
 
 **Pharmacy conflict rules:**
 

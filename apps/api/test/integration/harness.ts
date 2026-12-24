@@ -23,7 +23,8 @@ export async function createHarness() {
       DATABASE_URL: inject('appUrl'),
       REDIS_URL: inject('redisUrl'),
       RATE_LIMIT_MAX: '100000',
-      OTP_IP_LIMIT_PER_HOUR: '100000'
+      OTP_IP_LIMIT_PER_HOUR: '100000',
+      OTP_VERIFY_IP_LIMIT_PER_15_MIN: '100000'
     }),
     { identity: { db, redis, otpSender: sender } }
   );
@@ -42,10 +43,14 @@ export async function createHarness() {
       headers: user ? { authorization: `Bearer ${user.accessToken}` } : {}
     });
 
-  async function login(phone = newPhone()): Promise<User> {
+  async function login(phone = newPhone(), opts: { deviceId?: string } = {}): Promise<User> {
     expect((await call('POST', '/auth/otp/request', undefined, { phone })).statusCode).toBe(200);
     const code = sender.lastCodeFor(normalizeIndianMobile(phone)!)!;
-    const res = await call('POST', '/auth/otp/verify', undefined, { phone, code });
+    const res = await call('POST', '/auth/otp/verify', undefined, {
+      phone,
+      code,
+      ...(opts.deviceId ? { deviceId: opts.deviceId } : {})
+    });
     expect(res.statusCode, res.body).toBe(200);
     const tokens = tokenResponseSchema.parse(res.json());
     const personId = JSON.parse(Buffer.from(tokens.accessToken.split('.')[1]!, 'base64url').toString()).sub as string;
