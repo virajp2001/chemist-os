@@ -18,7 +18,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "shop", "platform", "ref", "sync"]
+  schemas  = ["identity", "shop", "platform", "ref", "sync", "catalog", "regulatory"]
 }
 
 // ───────────────────────────── identity ─────────────────────────────
@@ -118,6 +118,10 @@ enum OpsRole {
   LICENCE_REVIEWER
   /// Gives the final approval on a recommendation made by someone else (checker).
   LICENCE_APPROVER
+  /// Proposes schedule classifications, channel rules and kill-switch releases; can engage a kill switch (maker).
+  REGULATORY_EDITOR
+  /// Approves regulatory changes proposed by someone else (checker); can engage a kill switch.
+  REGULATORY_APPROVER
 
   @@map("ops_role")
   @@schema("identity")
@@ -349,6 +353,9 @@ model State {
   districts District[]
   shops     Shop[]
 
+  channelPolicies ChannelPolicy[]
+  killSwitches    KillSwitch[]
+
   @@map("state")
   @@schema("ref")
 }
@@ -483,4 +490,323 @@ model SyncChange {
   @@index([shopId, txid, id])
   @@map("change_log")
   @@schema("sync")
+}
+
+// ───────────────────────────── catalog (R0-S6, ADR-016; global, no shop_id) ─────────────────────────────
+
+enum ScheduleClass {
+  OTC
+  G
+  H
+  H1
+  X
+  NDPS
+  C
+  C1
+  LICENSED_SELLER_ONLY
+  RESTRICTED_FDC
+  BANNED
+
+  @@map("schedule_class")
+  @@schema("catalog")
+}
+
+enum AssignmentTarget {
+  SUBSTANCE
+  GENERIC
+  BRAND
+
+  @@map("assignment_target")
+  @@schema("catalog")
+}
+
+enum ReleaseType {
+  IR
+  SR
+  ER
+  MR
+  DR
+
+  @@map("release_type")
+  @@schema("catalog")
+}
+
+enum ProductClass {
+  DRUG
+  DEVICE
+  COSMETIC
+  FOOD_NUTRA
+  AYUSH
+  FMCG
+
+  @@map("product_class")
+  @@schema("catalog")
+}
+
+enum PackType {
+  STRIP
+  BOTTLE
+  TUBE
+  VIAL
+  BOX
+  UNIT
+
+  @@map("pack_type")
+  @@schema("catalog")
+}
+
+enum BaseUnit {
+  TAB
+  CAP
+  ML
+  G
+  UNIT
+
+  @@map("base_unit")
+  @@schema("catalog")
+}
+
+enum StorageCondition {
+  ROOM
+  COOL
+  FRIDGE_2_8
+  FROZEN
+
+  @@map("storage_condition")
+  @@schema("catalog")
+}
+
+enum NdpsClass {
+  NONE
+  NARCOTIC
+  PSYCHOTROPIC
+
+  @@map("ndps_class")
+  @@schema("catalog")
+}
+
+enum CatalogSource {
+  CDCI
+  NDR
+  NPPA
+  JA
+  CURATOR
+  TEST
+
+  @@map("catalog_source")
+  @@schema("catalog")
+}
+
+enum BrandStatus {
+  ACTIVE
+  DISCONTINUED
+
+  @@map("brand_status")
+  @@schema("catalog")
+}
+
+model Substance {
+  id          String              @id @db.Uuid
+  code        String              @unique @db.VarChar(40)
+  innName     String              @map("inn_name") @db.VarChar(200)
+  synonyms    String[]            @default([])
+  ndpsClass   NdpsClass           @default(NONE) @map("ndps_class")
+  source      CatalogSource
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ingredients GenericIngredient[]
+
+  @@index([innName(ops: raw("gin_trgm_ops"))], type: Gin, map: "substance_inn_name_trgm")
+  @@map("substance")
+  @@schema("catalog")
+}
+
+model GenericProduct {
+  id             String              @id @db.Uuid
+  code           String              @unique @db.VarChar(40)
+  doseForm       String              @map("dose_form") @db.VarChar(60)
+  releaseType    ReleaseType         @map("release_type")
+  route          String              @db.VarChar(40)
+  /// Narrow therapeutic index: substitution shows a warning.
+  nti            Boolean             @default(false)
+  /// Same substances, strengths, dose form and release type (catalog-core compositionKey, versioned).
+  compositionKey String              @unique @map("composition_key") @db.VarChar(400)
+  source         CatalogSource
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ingredients    GenericIngredient[]
+  brands         BrandProduct[]
+
+  @@map("generic_product")
+  @@schema("catalog")
+}
+
+model GenericIngredient {
+  genericProductId String         @map("generic_product_id") @db.Uuid
+  substanceId      String         @map("substance_id") @db.Uuid
+  /// Canonical decimal string in the canonical unit (catalog-core normalizeStrength).
+  strengthValue    String         @map("strength_value") @db.VarChar(32)
+  strengthUnit     String         @map("strength_unit") @db.VarChar(16)
+  generic          GenericProduct @relation(fields: [genericProductId], references: [id], onDelete: Cascade)
+  substance        Substance      @relation(fields: [substanceId], references: [id], onDelete: Restrict)
+
+  @@id([genericProductId, substanceId])
+  @@index([substanceId])
+  @@map("generic_ingredient")
+  @@schema("catalog")
+}
+
+model BrandProduct {
+  id               String           @id @db.Uuid
+  code             String           @unique @db.VarChar(40)
+  genericProductId String?          @map("generic_product_id") @db.Uuid
+  brandName        String           @map("brand_name") @db.VarChar(200)
+  manufacturer     String           @db.VarChar(200)
+  productClass     ProductClass     @default(DRUG) @map("product_class")
+  packType         PackType         @map("pack_type")
+  unitsPerPack     Int              @map("units_per_pack")
+  baseUnit         BaseUnit         @map("base_unit")
+  divisible        Boolean          @default(false)
+  hsn              String?          @db.VarChar(8)
+  gtins            String[]         @default([])
+  storage          StorageCondition @default(ROOM)
+  status           BrandStatus      @default(ACTIVE)
+  source           CatalogSource
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  generic          GenericProduct?  @relation(fields: [genericProductId], references: [id], onDelete: Restrict)
+  taxRates         TaxRate[]
+
+  @@index([genericProductId])
+  @@index([brandName(ops: raw("gin_trgm_ops"))], type: Gin, map: "brand_product_name_trgm")
+  @@map("brand_product")
+  @@schema("catalog")
+}
+
+/// Effective-dated legal classification with maker-checker. Only APPROVED rows count.
+model ScheduleAssignment {
+  id              String               @id @db.Uuid
+  targetType      AssignmentTarget     @map("target_type")
+  targetId        String               @map("target_id") @db.Uuid
+  class           ScheduleClass
+  effectiveFrom   DateTime             @map("effective_from") @db.Date
+  /// Exclusive end; null = open-ended.
+  effectiveTo     DateTime?            @map("effective_to") @db.Date
+  notificationRef String               @map("notification_ref") @db.VarChar(200)
+  state           ChangeState          @default(PROPOSED)
+  proposedBy      String?              @map("proposed_by") @db.Uuid
+  proposedAt      DateTime             @default(now()) @map("proposed_at") @db.Timestamptz(3)
+  decidedBy       String?              @map("decided_by") @db.Uuid
+  decidedAt       DateTime?            @map("decided_at") @db.Timestamptz(3)
+  rejectReason    String?              @map("reject_reason") @db.VarChar(500)
+  /// The approved assignment this one replaces; approving ends the old one on this one's effectiveFrom.
+  supersedesId    String?              @map("supersedes_id") @db.Uuid
+  supersedes      ScheduleAssignment?  @relation("AssignmentSupersedes", fields: [supersedesId], references: [id], onDelete: Restrict)
+  supersededBy    ScheduleAssignment[] @relation("AssignmentSupersedes")
+
+  @@index([targetType, targetId])
+  @@index([supersedesId])
+  @@index([state, proposedAt])
+  @@map("schedule_assignment")
+  @@schema("catalog")
+}
+
+/// Effective-dated GST rate: brand-specific, or brand-agnostic by HSN prefix. Loaded by the schema owner in R0.
+model TaxRate {
+  id              String        @id @db.Uuid
+  brandProductId  String?       @map("brand_product_id") @db.Uuid
+  hsn             String        @db.VarChar(8)
+  gstRateBp       Int           @map("gst_rate_bp")
+  effectiveFrom   DateTime      @map("effective_from") @db.Date
+  effectiveTo     DateTime?     @map("effective_to") @db.Date
+  notificationRef String        @map("notification_ref") @db.VarChar(200)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  brand           BrandProduct? @relation(fields: [brandProductId], references: [id], onDelete: Restrict)
+
+  @@index([hsn])
+  @@index([brandProductId])
+  @@map("tax_rate")
+  @@schema("catalog")
+}
+
+// ───────────────────────────── regulatory (R0-S6, ADR-015) ─────────────────────────────
+
+enum ChangeState {
+  PROPOSED
+  APPROVED
+  REJECTED
+
+  @@map("change_state")
+  @@schema("regulatory")
+}
+
+enum Channel {
+  COUNTER
+  RESERVE
+  DELIVERY
+  PUBLIC_SEARCH
+  REMINDER
+  ADS
+
+  @@map("channel")
+  @@schema("regulatory")
+}
+
+enum PolicyAction {
+  ALLOW
+  ALLOW_RX_CHECK
+  HIDE
+  BLOCK
+
+  @@map("policy_action")
+  @@schema("regulatory")
+}
+
+/// schedule class (or UNCLASSIFIED) × channel × state → action. State rows override national rows.
+model ChannelPolicy {
+  id              String          @id @db.Uuid
+  ruleKey         String          @map("rule_key") @db.VarChar(32)
+  channel         Channel
+  action          PolicyAction
+  stateCode       String?         @map("state_code") @db.VarChar(3)
+  effectiveFrom   DateTime        @map("effective_from") @db.Date
+  effectiveTo     DateTime?       @map("effective_to") @db.Date
+  flagKey         String?         @map("flag_key") @db.VarChar(60)
+  notificationRef String          @map("notification_ref") @db.VarChar(200)
+  state           ChangeState     @default(PROPOSED)
+  proposedBy      String?         @map("proposed_by") @db.Uuid
+  proposedAt      DateTime        @default(now()) @map("proposed_at") @db.Timestamptz(3)
+  decidedBy       String?         @map("decided_by") @db.Uuid
+  decidedAt       DateTime?       @map("decided_at") @db.Timestamptz(3)
+  rejectReason    String?         @map("reject_reason") @db.VarChar(500)
+  /// The approved rule this one replaces; approving ends the old one on this one's effectiveFrom.
+  supersedesId    String?         @map("supersedes_id") @db.Uuid
+  stateRef        State?          @relation(fields: [stateCode], references: [code], onDelete: Restrict)
+  supersedes      ChannelPolicy?  @relation("PolicySupersedes", fields: [supersedesId], references: [id], onDelete: Restrict)
+  supersededBy    ChannelPolicy[] @relation("PolicySupersedes")
+
+  @@index([state, proposedAt])
+  @@index([supersedesId])
+  @@map("channel_policy")
+  @@schema("regulatory")
+}
+
+/// Emergency stop. Engaging takes effect at once; releasing needs a second person.
+model KillSwitch {
+  id                 String    @id @db.Uuid
+  flagKey            String    @map("flag_key") @db.VarChar(60)
+  stateCode          String?   @map("state_code") @db.VarChar(3)
+  reason             String    @db.VarChar(500)
+  /// Null for switches set by a migration (system).
+  engagedBy          String?   @map("engaged_by") @db.Uuid
+  engagedAt          DateTime  @default(now()) @map("engaged_at") @db.Timestamptz(3)
+  releaseRequestedBy String?   @map("release_requested_by") @db.Uuid
+  releaseRequestedAt DateTime? @map("release_requested_at") @db.Timestamptz(3)
+  releasedBy         String?   @map("released_by") @db.Uuid
+  releasedAt         DateTime? @map("released_at") @db.Timestamptz(3)
+  stateRef           State?    @relation(fields: [stateCode], references: [code], onDelete: Restrict)
+
+  @@index([flagKey])
+  @@map("kill_switch")
+  @@schema("regulatory")
 }

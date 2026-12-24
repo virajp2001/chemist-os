@@ -1,0 +1,96 @@
+{
+  "source": "TEST",
+  "substances": [
+    { "code": "FX-PARACETAMOL", "innName": "Paracetamol", "synonyms": ["Acetaminophen"] },
+    { "code": "FX-AMOXICILLIN", "innName": "Amoxicillin" },
+    { "code": "FX-CLAVULANIC_ACID", "innName": "Clavulanic acid", "synonyms": ["Clavulanate"] },
+    { "code": "FX-ZORBENOL", "innName": "Zorbenol (synthetic test substance)", "ndpsClass": "NONE" }
+  ],
+  "generics": [
+    {
+      "code": "FX-G-PCM-500-TAB",
+      "doseForm": "Tablet",
+      "route": "oral",
+      "ingredients": [{ "substance": "FX-PARACETAMOL", "strength": 500, "unit": "mg" }]
+    },
+    {
+      "code": "FX-G-PCM-125-SYP",
+      "doseForm": "Syp.",
+      "route": "oral",
+      "ingredients": [{ "substance": "FX-PARACETAMOL", "strength": 125, "unit": "mg_per_5ml" }]
+    },
+    {
+      "code": "FX-G-AMOX-CLAV-TAB",
+      "doseForm": "tablets",
+      "releaseType": "IR",
+      "route": "oral",
+      "ingredients": [
+        { "substance": "FX-CLAVULANIC_ACID", "strength": 125, "unit": "mg" },
+        { "substance": "FX-AMOXICILLIN", "strength": 0.5, "unit": "g" }
+      ]
+    },
+    {
+      "code": "FX-G-ZORB-SR-CAP",
+      "doseForm": "Capsule",
+      "releaseType": "SR",
+      "route": "oral",
+      "nti": true,
+      "ingredients": [{ "substance": "FX-ZORBENOL", "strength": 750, "unit": "mcg" }]
+    }
+  ],
+  "brands": [
+    {
+      "code": "FX-B-SAMPLEOL-500",
+      "generic": "FX-G-PCM-500-TAB",
+      "brandName": "Sampleol 500",
+      "manufacturer": "Fixture Remedies (synthetic)",
+      "packType": "STRIP",
+      "unitsPerPack": 10,
+      "baseUnit": "TAB",
+      "divisible": true,
+      "hsn": "30049099",
+      "gtins": ["89000000000017"]
+    },
+    {
+      "code": "FX-B-TESTAMOL-SYP",
+      "generic": "FX-G-PCM-125-SYP",
+      "brandName": "Testamol Kids Syrup",
+      "manufacturer": "Fixture Remedies (synthetic)",
+      "packType": "BOTTLE",
+      "unitsPerPack": 60,
+      "baseUnit": "ML",
+      "hsn": "3004"
+    },
+    {
+      "code": "FX-B-FIXTURAMOX-CV",
+      "generic": "FX-G-AMOX-CLAV-TAB",
+      "brandName": "Fixturamox CV 625",
+      "manufacturer": "Example Labs (synthetic)",
+      "packType": "STRIP",
+      "unitsPerPack": 6,
+      "baseUnit": "TAB",
+      "hsn": "300410",
+      "storage": "COOL"
+    },
+    {
+      "code": "FX-B-ZORBENIX-SR",
+      "generic": "FX-G-ZORB-SR-CAP",
+      "brandName": "Zorbenix SR",
+      "manufacturer": "Example Labs (synthetic)",
+      "packType": "STRIP",
+      "unitsPerPack": 15,
+      "baseUnit": "CAP",
+      "hsn": "30049099"
+    },
+    {
+      "code": "FX-B-DEMOTHERM",
+      "generic": null,
+      "brandName": "Demotherm Digital Thermometer",
+      "manufacturer": "Sample Devices (synthetic)",
+      "productClass": "DEVICE",
+      "packType": "UNIT",
+      "unitsPerPack": 1,
+      "baseUnit": "UNIT"
+    }
+  ]
+}

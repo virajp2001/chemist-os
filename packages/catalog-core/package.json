@@ -1,0 +1,25 @@
+{
+  "name": "@chemist/catalog-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure catalog and regulatory rules: effective dates, composition keys, schedule resolution, channel policy and GST rate resolution",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint . --max-warnings 0",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chemist/contracts": "workspace:*"
+  }
+}

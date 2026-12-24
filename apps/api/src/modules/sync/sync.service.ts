@@ -15,6 +15,7 @@ import {
 } from '@chemist/contracts';
 import { type Db, type Tx } from '../../db/client.js';
 import { withShop } from '../../db/tenancy.js';
+import { isPermanentDataError } from '../../shared/db-errors.js';
 import { AppError } from '../../shared/errors.js';
 import { type AuthContext, type ShopAccess } from '../identity/auth.guard.js';
 import { can } from '../identity/permissions.js';
@@ -52,46 +53,6 @@ export function inspectPayload(payload: unknown): string | null {
     }
   }
   return Buffer.byteLength(JSON.stringify(payload), 'utf8') > SYNC_LIMITS.maxPayloadBytes ? 'payload: too large' : null;
-}
-
-/** Prisma errors that mean "this data can never be stored", as opposed to a temporary failure. */
-const PERMANENT_PRISMA_CODES = new Set([
-  'P2000',
-  'P2002',
-  'P2003',
-  'P2004',
-  'P2005',
-  'P2006',
-  'P2007',
-  'P2011',
-  'P2012',
-  'P2019',
-  'P2020',
-  'P2023'
-]);
-
-/**
- * True when a database error is about the data itself (SQLSTATE class 22 data exception or 23 integrity
- * violation, or the Prisma equivalents): retrying cannot help, so the op is rejected instead of blocking the queue.
- * Everything else (connection loss, timeouts, deadlocks, bugs) stays retryable.
- */
-export function isPermanentDataError(err: unknown): boolean {
-  const seen = new Set<unknown>();
-  const queue: [unknown, number][] = [[err, 0]];
-  while (queue.length > 0) {
-    const [node, depth] = queue.shift()!;
-    if (node === null || typeof node !== 'object' || seen.has(node) || depth > 5) continue;
-    seen.add(node);
-    for (const [key, value] of Object.entries(node)) {
-      if (typeof value === 'string' && /^(code|originalCode|sqlState)$/.test(key)) {
-        if (/^2[23][0-9A-Z]{3}$/.test(value) || PERMANENT_PRISMA_CODES.has(value)) return true;
-      } else if (typeof value === 'object') {
-        queue.push([value, depth + 1]);
-      }
-    }
-    if ('cause' in node) queue.push([(node as { cause: unknown }).cause, depth + 1]);
-  }
-  return false;
 }
 
 export interface SyncServiceDeps {

@@ -4,6 +4,7 @@ import { type Config } from './config.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerSecurity } from './plugins/security.js';
 import { healthRoutes, type ReadinessCheck } from './modules/health/health.routes.js';
+import { registerCatalog } from './modules/catalog/index.js';
 import { registerIdentity, type IdentityDeps } from './modules/identity/index.js';
 import { registerShop } from './modules/shop/index.js';
 import { registerSync } from './modules/sync/index.js';
@@ -64,6 +65,7 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Fast
     const identity = await registerIdentity(app, config, deps.identity);
     const { shops } = await registerShop(app, { db: deps.identity.db, redis: deps.identity.redis, ...identity });
     await registerSync(app, { db: deps.identity.db, guards: identity.guards, shops });
+    await registerCatalog(app, { db: deps.identity.db, redis: deps.identity.redis, guards: identity.guards });
   }
 
   return app;

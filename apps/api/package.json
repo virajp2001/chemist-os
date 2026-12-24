@@ -17,9 +17,11 @@
     "db:migrate:new": "prisma migrate dev --create-only",
     "db:drift": "prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code",
     "ref:import-districts": "tsx scripts/import-lgd-districts.ts",
-    "ops:grant": "tsx scripts/grant-ops-role.ts"
+    "ops:grant": "tsx scripts/grant-ops-role.ts",
+    "catalog:import": "tsx scripts/import-catalog.ts"
   },
   "dependencies": {
+    "@chemist/catalog-core": "workspace:*",
     "@chemist/contracts": "workspace:*",
     "@chemist/domain": "workspace:*",
     "@fastify/cors": "^11.4.3",

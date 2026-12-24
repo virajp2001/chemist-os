@@ -199,6 +199,9 @@ importers:
 
   apps/api:
     dependencies:
+      '@chemist/catalog-core':
+        specifier: workspace:*
+        version: link:../../packages/catalog-core
       '@chemist/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -254,6 +257,12 @@ importers:
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
+
+  packages/catalog-core:
+    dependencies:
+      '@chemist/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/contracts:
     dependencies:

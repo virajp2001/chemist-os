@@ -1,7 +1,7 @@
 /**
  * Grant or revoke a platform ops role for a person who has logged in at least once.
  *
- *   pnpm --filter @chemist/api ops:grant -- <phone> <LICENCE_REVIEWER|LICENCE_APPROVER> [--revoke] [--by "name"]
+ *   pnpm --filter @chemist/api ops:grant -- <phone> <LICENCE_REVIEWER|LICENCE_APPROVER|REGULATORY_EDITOR|REGULATORY_APPROVER> [--revoke] [--by "name"]
  *
  * Runs as the schema owner (MIGRATE_DATABASE_URL). There is deliberately no API for this.
  */
@@ -22,8 +22,14 @@ const revoke = args.includes('--revoke');
 const phone = normalizeIndianMobile(phoneInput ?? '');
 const url = process.env.MIGRATE_DATABASE_URL;
 
-if (!phone || !['LICENCE_REVIEWER', 'LICENCE_APPROVER'].includes(role ?? '') || !url) {
-  console.error('usage: ops:grant -- <phone> <LICENCE_REVIEWER|LICENCE_APPROVER> [--revoke] [--by "name"]');
+if (
+  !phone ||
+  !['LICENCE_REVIEWER', 'LICENCE_APPROVER', 'REGULATORY_EDITOR', 'REGULATORY_APPROVER'].includes(role ?? '') ||
+  !url
+) {
+  console.error(
+    'usage: ops:grant -- <phone> <LICENCE_REVIEWER|LICENCE_APPROVER|REGULATORY_EDITOR|REGULATORY_APPROVER> [--revoke] [--by "name"]'
+  );
   process.exit(2);
 }
 

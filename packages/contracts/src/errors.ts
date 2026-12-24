@@ -48,6 +48,8 @@ export const ErrorCode = {
   UNKNOWN_COMMAND: 'UNKNOWN_COMMAND',
   /** Sync: the pull cursor is malformed or not from this server. */
   INVALID_CURSOR: 'INVALID_CURSOR',
+  /** A newer or overlapping rule already covers this period. */
+  RULE_OVERLAP: 'RULE_OVERLAP',
   // Pharmacy rules (used from R1)
   RX_REQUIRED: 'RX_REQUIRED',
   BATCH_EXPIRED: 'BATCH_EXPIRED',

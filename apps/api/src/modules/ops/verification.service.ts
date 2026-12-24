@@ -8,7 +8,7 @@ import { AppError, conflict, forbidden, notFound } from '../../shared/errors.js'
 import { type AuthGuards } from '../identity/auth.guard.js';
 import { type ShopService } from '../shop/shop.service.js';
 
-export type OpsRole = 'LICENCE_REVIEWER' | 'LICENCE_APPROVER';
+export type OpsRole = 'LICENCE_REVIEWER' | 'LICENCE_APPROVER' | 'REGULATORY_EDITOR' | 'REGULATORY_APPROVER';
 type VerifiedVia = 'ONDLS' | 'STATE_PORTAL' | 'MANUAL';
 
 /**
