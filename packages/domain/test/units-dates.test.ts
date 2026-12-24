@@ -4,7 +4,9 @@ import {
   financialYear,
   formatExpiry,
   isExpired,
+  isUuid,
   monthsToExpiry,
+  newId,
   parseExpiry,
   splitBaseUnits,
   toBaseUnits
@@ -79,5 +81,16 @@ describe('expiry', () => {
 
   it('rejects malformed business dates', () => {
     expect(() => isExpired({ year: 2027, month: 8 }, '31-08-2027')).toThrow(RangeError);
+  });
+});
+
+describe('ids', () => {
+  it('generates time-ordered UUIDv7 values', () => {
+    const a = newId();
+    const b = newId();
+    expect(isUuid(a)).toBe(true);
+    expect(a[14]).toBe('7');
+    expect(a < b).toBe(true);
+    expect(isUuid('not-a-uuid')).toBe(false);
   });
 });

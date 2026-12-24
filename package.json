@@ -15,7 +15,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "db:up": "docker compose -f infra/docker-compose.yml up -d",
-    "db:down": "docker compose -f infra/docker-compose.yml down"
+    "db:down": "docker compose -f infra/docker-compose.yml down",
+    "test:int": "turbo run test:int",
+    "db:migrate": "pnpm --filter @chemist/api db:migrate"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -2,5 +2,13 @@ packages:
   - apps/*
   - packages/*
 
+# pnpm runs no dependency install scripts unless listed here (supply-chain safety).
 allowBuilds:
+  # Required: platform binary download / engine setup.
   esbuild: true
+  prisma: true
+  '@prisma/engines': true
+  # Optional native speed-ups pulled in by the Testcontainers Docker client; not needed.
+  cpu-features: false
+  ssh2: false
+  protobufjs: false

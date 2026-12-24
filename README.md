@@ -31,10 +31,13 @@ Requirements: Node 24, pnpm 12, Docker.
 pnpm install
 pnpm db:up                              # PostgreSQL 17 + PostGIS on localhost:5433
 cp apps/api/.env.example apps/api/.env
+pnpm db:migrate                         # apply migrations as the schema owner (MIGRATE_DATABASE_URL)
 pnpm dev                                # API on http://localhost:3001 (GET /health, /health/ready)
 ```
 
-Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check.
+Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain) against a throwaway PostGIS container; Docker must be running.
+
+The API connects as `chemist_app`, a role that cannot bypass row-level security. Every shop-owned query must go through `withShop()` (apps/api/src/db/tenancy.ts); without it, tenant tables return no rows.
 
 ## Roadmap
 

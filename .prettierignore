@@ -9,3 +9,4 @@ pnpm-lock.yaml
 # Root markdown files are notes; only the README is formatted.
 /*.md
 !/README.md
+generated/

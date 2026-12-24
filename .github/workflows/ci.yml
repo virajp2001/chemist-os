@@ -33,5 +33,8 @@ jobs:
       - name: Lint, typecheck, test, build
         run: pnpm turbo run lint typecheck test build
 
+      - name: Integration tests (PostgreSQL + PostGIS via Testcontainers)
+        run: pnpm turbo run test:int
+
       - name: Formatting
         run: pnpm format:check
