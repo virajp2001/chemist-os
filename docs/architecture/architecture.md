@@ -197,7 +197,8 @@ The stack is unchanged from the kirana version except where marked.
 | ORM / SQL | Prisma 7 multiSchema for CRUD; reviewed raw SQL for RLS, PostGIS, guarded stock updates, registers and reports |
 | Database | PostgreSQL 17, PostGIS 3.5, pg_trgm, unaccent; pg_partman from R4 |
 | Geo | PostGIS geography plus GiST/KNN; H3 r7/r8/r9 computed in the app; LGD district codes (needed for the GSR 220(E) same-district rule) |
-| Jobs / events | pg-boss plus transactional outbox, CloudEvents, inbox dedupe. Redis only on trigger |
+| Jobs / events | pg-boss plus transactional outbox, CloudEvents, inbox dedupe. Durable jobs stay in Postgres |
+| Cache / short-lived state | **Valkey 8 (Redis-compatible) from R0** (ADR-011, revised R0-S3): OTP codes and send limits, shared API rate limits, PIN lockouts, session revocations, token-version and membership caches. Never the only copy of business data |
 | Search | pg_trgm plus tsvector over brand, salt, Devanagari and Roman transliterations (IndicXlit offline at ETL) and a phonetic key (e.g. "kroshin" → Crocin). Typesense on the state-scale trigger |
 | Chemist app | React 19 + Vite, TanStack Query/Router. **Local store (changed):** SQLite via a Capacitor plugin on Android (app-private, durable), behind a `LocalStore` interface in `sync-core`. Dexie/IndexedDB only for the PWA trial build. Capacitor plugins: ML Kit barcode (EAN-13, DataMatrix, QR), camera, Bluetooth ESC/POS, FCM, SMS auto-read, Android Keystore. Desktop keyboard mode |
 | Patient app | Next.js 16 PWA, RSC, ISR shop and medicine pages, TWA later |
@@ -639,10 +640,16 @@ ADR-007 is kept, with the fixes below.
 - **Consequences:** buyers never touch PII or hidden schedules. A gazette change triggers re-projection.
 
 **ADR-011: Postgres-first infrastructure (kept)**
-- **Decision:** pg-boss, outbox, pg_trgm; Redis, Typesense and ClickHouse only on triggers.
+- **Revised at R0-S3 (client direction):** a Valkey/Redis cache is part of the platform from R0, sized small (a few MB in the pilot; one small ElastiCache node or a container on the API host). Rules:
+  - It holds only short-lived state: OTP codes and send counters, API rate-limit counters shared across API instances, PIN lockout counters, session revocations, and short caches (token version, shop membership).
+  - PostgreSQL stays the source of truth. Losing the cache must never lose a bill, stock entry or register line.
+  - If the cache is down, logged-in chemists keep working (session checks fall back to PostgreSQL), while OTP and PIN checks fail closed (no unlimited guessing).
+  - `noeviction`: security counters are never silently dropped.
+  - Valkey (BSD licence, Linux Foundation) is chosen over Redis 8 for licence clarity; it is wire-compatible and supported by AWS ElastiCache.
+- **Decision (original):** pg-boss, outbox, pg_trgm; Typesense and ClickHouse only on triggers. Durable background jobs stay on pg-boss (transactional with the outbox), not on Redis queues.
 - **Context:** pilot of 50–1k shops; small team.
 - **Alternatives:** Redis, BullMQ and a search cluster from day one.
-- **Consequences:** few moving parts; WAF limits stand in for Redis rate limiting.
+- **Consequences:** one extra small moving part from R0, in exchange for multi-instance-safe rate limits, instant logout and fast OTP handling. WAF limits remain the outer layer.
 
 **ADR-012: Payments and monetisation: never hold funds, no prepayment for Rx, no commission on medicine sales (revised)**
 - **Decision:**

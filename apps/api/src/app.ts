@@ -4,10 +4,15 @@ import { type Config } from './config.js';
 import { registerErrorHandler } from './plugins/error-handler.js';
 import { registerSecurity } from './plugins/security.js';
 import { healthRoutes, type ReadinessCheck } from './modules/health/health.routes.js';
+import { registerIdentity, type IdentityDeps } from './modules/identity/index.js';
 
 export interface AppDeps {
   /** Dependency checks for /health/ready, e.g. { database: () => pool.query('SELECT 1') }. */
   readinessChecks?: Record<string, ReadinessCheck>;
+  /** Database, cache and OTP sender. Without them only health routes are served (unit tests). */
+  identity?: IdentityDeps;
+  /** Log destination (tests capture logs to prove secrets never reach them). */
+  logStream?: { write(line: string): void };
 }
 
 /** Incoming request IDs are kept only if they look safe to log and echo. */
@@ -19,6 +24,7 @@ const REDACT_PATHS = [
   'req.headers.cookie',
   'req.body.password',
   'req.body.otp',
+  'req.body.code',
   'req.body.pin',
   'req.body.phone',
   'req.body.refreshToken'
@@ -26,7 +32,11 @@ const REDACT_PATHS = [
 
 export async function buildApp(config: Config, deps: AppDeps = {}): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: { level: config.LOG_LEVEL, redact: { paths: REDACT_PATHS, censor: '[redacted]' } },
+    logger: {
+      level: config.LOG_LEVEL,
+      redact: { paths: REDACT_PATHS, censor: '[redacted]' },
+      ...(deps.logStream ? { stream: deps.logStream } : {})
+    },
     trustProxy: config.TRUST_PROXY,
     bodyLimit: 1_048_576,
     genReqId: (req) => {
@@ -40,13 +50,17 @@ export async function buildApp(config: Config, deps: AppDeps = {}): Promise<Fast
   });
 
   registerErrorHandler(app);
-  await registerSecurity(app, config);
+  await registerSecurity(app, config, deps.identity?.redis);
 
   await app.register(healthRoutes, {
     prefix: '/health',
     version: config.APP_VERSION,
     checks: deps.readinessChecks ?? {}
   });
+
+  if (deps.identity) {
+    await registerIdentity(app, config, deps.identity);
+  }
 
   return app;
 }

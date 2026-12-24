@@ -17,7 +17,7 @@ R0 Foundation is in progress (sprint R0-S1 done: monorepo, shared domain maths, 
 | [`apps/api`](apps/api/)                     | HTTP API (Fastify 5 modular monolith)                                                                     |
 | [`packages/domain`](packages/domain/)       | Shared pharmacy maths: paise money, MRP-inclusive GST, pack/base units, Indian FY, expiry rules           |
 | [`packages/contracts`](packages/contracts/) | API contracts shared by server and apps: stable error codes, zod schemas                                  |
-| [`infra/`](infra/)                          | Local Docker Compose stack (PostgreSQL 17 + PostGIS)                                                      |
+| [`infra/`](infra/)                          | Local Docker Compose stack (PostgreSQL 17 + PostGIS, Valkey cache)                                        |
 | [`docs/`](docs/)                            | Research, architecture and ADRs, PRDs, sprint plans, operating model                                      |
 | [`legacy/`](legacy/)                        | The earlier single-shop pharmacy app, kept as reference while its logic is ported. Not part of the build. |
 
@@ -29,15 +29,27 @@ Requirements: Node 24, pnpm 12, Docker.
 
 ```bash
 pnpm install
-pnpm db:up                              # PostgreSQL 17 + PostGIS on localhost:5433
+pnpm db:up                              # PostgreSQL 17 + PostGIS on :5433, Valkey (Redis-compatible) on :6380
 cp apps/api/.env.example apps/api/.env
 pnpm db:migrate                         # apply migrations as the schema owner (MIGRATE_DATABASE_URL)
 pnpm dev                                # API on http://localhost:3001 (GET /health, /health/ready)
 ```
 
-Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain) against a throwaway PostGIS container; Docker must be running.
+Log in locally: `POST /auth/otp/request {"phone":"98765 43210"}` returns the code as `devCode` (local only, `OTP_DEV_ECHO=true`; nothing is sent and codes are never logged). Then `POST /auth/otp/verify {"phone","code"}` returns an access token (15 min) and a rotating refresh token. Use `Authorization: Bearer <accessToken>` for `GET /me`.
+
+```text
+Identity API (R0-S3)
+POST /auth/otp/request | /auth/otp/verify | /auth/refresh | /auth/logout | /auth/logout-all
+GET|PATCH /me
+GET|POST /shops/:shopId/staff      PATCH /shops/:shopId/staff/:membershipId   (owner)
+PUT /shops/:shopId/me/pin          POST /shops/:shopId/me/pin/verify          (any member)
+```
+
+Quality gates (same as CI): `pnpm check` runs lint (0 warnings), typecheck, tests, build and the Prettier check. `pnpm test:int` runs the database tests (tenant isolation, RLS, audit chain, OTP login, sessions, staff and PINs) against throwaway PostGIS and Valkey containers; Docker must be running.
 
 The API connects as `chemist_app`, a role that cannot bypass row-level security. Every shop-owned query must go through `withShop()` (apps/api/src/db/tenancy.ts); without it, tenant tables return no rows.
+
+The cache holds only short-lived state (OTP codes, rate limits, revocations, small caches). PostgreSQL is the source of truth; if the cache is down, logged-in users keep working and OTP/PIN checks fail closed.
 
 ## Roadmap
 

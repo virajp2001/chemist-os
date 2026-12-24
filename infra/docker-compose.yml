@@ -20,5 +20,22 @@ services:
       timeout: 3s
       retries: 20
 
+  cache:
+    # Valkey: open-source (BSD) Redis-compatible server; same engine as AWS ElastiCache for Valkey.
+    # Holds only short-lived state (OTP codes, rate-limit counters, revocations, caches).
+    # Business data lives in PostgreSQL; losing this store must never lose a bill or a stock entry.
+    # noeviction: security counters are never silently dropped; when full, writes fail and OTP fails closed.
+    image: valkey/valkey:8-alpine
+    command:
+      ['valkey-server', '--save', '', '--appendonly', 'no', '--maxmemory', '64mb', '--maxmemory-policy', 'noeviction']
+    ports:
+      # 6380 on the host so it does not clash with a locally installed Redis on 6379.
+      - '6380:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   db-data:

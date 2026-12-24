@@ -18,6 +18,19 @@ export const ErrorCode = {
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
+  // Identity
+  /** Access token expired: call /auth/refresh. */
+  TOKEN_EXPIRED: 'TOKEN_EXPIRED',
+  /** Session logged out, rotated token reused, or all sessions revoked: log in again. */
+  SESSION_REVOKED: 'SESSION_REVOKED',
+  INVALID_PHONE: 'INVALID_PHONE',
+  OTP_INVALID: 'OTP_INVALID',
+  /** No live code for this phone (expired, used, or too many wrong tries): request a new one. */
+  OTP_EXPIRED: 'OTP_EXPIRED',
+  PIN_NOT_SET: 'PIN_NOT_SET',
+  PIN_INVALID: 'PIN_INVALID',
+  PIN_TOO_WEAK: 'PIN_TOO_WEAK',
+  PIN_LOCKED: 'PIN_LOCKED',
   // Pharmacy rules (used from R1)
   RX_REQUIRED: 'RX_REQUIRED',
   BATCH_EXPIRED: 'BATCH_EXPIRED',

@@ -58,6 +58,7 @@ model Person {
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships Membership[]
+  sessions    Session[]
 
   @@map("person")
   @@schema("identity")
@@ -83,6 +84,31 @@ model Membership {
   @@unique([shopId, personId])
   @@index([personId])
   @@map("shop_membership")
+  @@schema("identity")
+}
+
+/// One logged-in device. Holds the hash of the current refresh token (rotated on every refresh).
+model Session {
+  id              String    @id @db.Uuid
+  personId        String    @map("person_id") @db.Uuid
+  /// sha256 of the current refresh secret.
+  refreshHash     Bytes     @map("refresh_hash")
+  /// sha256 of the previous refresh secret, for reuse detection and the lost-response grace window.
+  prevRefreshHash Bytes?    @map("prev_refresh_hash")
+  rotatedAt       DateTime? @map("rotated_at") @db.Timestamptz(3)
+  deviceId        String?   @map("device_id") @db.Uuid
+  deviceName      String?   @map("device_name") @db.VarChar(80)
+  userAgent       String?   @map("user_agent") @db.VarChar(200)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt      DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokeReason    String?   @map("revoke_reason") @db.VarChar(40)
+
+  person Person @relation(fields: [personId], references: [id], onDelete: Restrict)
+
+  @@index([personId])
+  @@map("session")
   @@schema("identity")
 }
 

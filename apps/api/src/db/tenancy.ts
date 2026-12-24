@@ -30,3 +30,26 @@ export async function withShop<T>(
     { timeout: options.timeoutMs ?? 10_000 }
   );
 }
+
+/**
+ * Run `fn` in a transaction that knows who is logged in but is NOT scoped to a shop.
+ * RLS then allows only reading the person's own active memberships and those shops
+ * (policy member_self_read). Every write to shop data still needs withShop.
+ */
+export async function withPerson<T>(
+  db: Db,
+  personId: string,
+  fn: (tx: Tx) => Promise<T>,
+  options: WithShopOptions = {}
+): Promise<T> {
+  if (!isUuid(personId)) {
+    throw new TypeError('withPerson: personId must be a UUID');
+  }
+  return db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.person_id', ${personId}, true)`;
+      return fn(tx);
+    },
+    { timeout: options.timeoutMs ?? 10_000 }
+  );
+}
