@@ -33,6 +33,8 @@ import { SyncHttpError, SyncProtocolError, type SyncTransport } from './transpor
  *   tombstone with the version, so an older UPSERT arriving later is ignored. `latestPerEntity(changes)` collapses
  *   a page to the newest change per row first.
  * - It should apply the whole page in one local transaction; if it throws, the cursor is not advanced.
+ * - It must skip (and may report) changes for entities it does not know: a newer server adds entities while older
+ *   app versions are in the field. Throwing on them would stop this device from ever syncing again.
  *
  * If the server answers INVALID_CURSOR, the stored cursor is cleared and the round ends with a retryable error; the
  * next round pulls the feed from the start, which the version rule above makes safe.

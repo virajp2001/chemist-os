@@ -125,6 +125,10 @@ describe('createFetchTransport', () => {
 
   it.each([
     ['wrong shape', { changes: [{ entity: 'unknown' }], cursor: 'a', hasMore: false, serverTime: 'x' }],
+    [
+      'malformed entity name',
+      { ...pullOk, changes: [{ entity: 'Stock Batch!', id: 'x', version: '1', op: 'UPSERT', data: {} }] }
+    ],
     ['unsendable cursor', { ...pullOk, cursor: 'has space' }],
     ['overlong cursor', { ...pullOk, cursor: 'a'.repeat(65) }]
   ])('rejects a malformed pull response (%s)', async (_name, payload) => {
@@ -136,6 +140,23 @@ describe('createFetchTransport', () => {
     await expect(transport.pull(SHOP, { deviceId: DEVICE, limit: 10 })).rejects.toMatchObject({
       direction: 'response'
     });
+  });
+
+  it('passes changes for entities this app version does not know through unchanged (newer server)', async () => {
+    const page = {
+      ...pullOk,
+      changes: [
+        { entity: 'stock_batch', id: 'b1', version: '7', op: 'UPSERT', data: { qty: 10 } },
+        { entity: 'shop', id: SHOP, version: '8', op: 'UPSERT', data: { name: 'Sharma Medical' } },
+        { entity: 'khata_entry', id: 'k1', version: '9', op: 'DELETE', data: null }
+      ]
+    };
+    const transport = createFetchTransport({
+      baseUrl: 'https://api.test',
+      getAccessToken: () => TOKEN,
+      fetch: fakeFetch(reply(200, page)).fetch
+    });
+    await expect(transport.pull(SHOP, { deviceId: DEVICE, limit: 10 })).resolves.toEqual(page);
   });
 
   it('rejects an empty response cursor (syncCursorSchema needs at least 1 character)', async () => {

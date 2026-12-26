@@ -5,3 +5,4 @@ export * from './auth.js';
 export * from './shop.js';
 export * from './sync.js';
 export * from './catalog.js';
+export * from './inventory.js';

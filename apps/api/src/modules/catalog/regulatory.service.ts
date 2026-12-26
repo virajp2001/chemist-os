@@ -174,6 +174,8 @@ export function createRegulatoryService(deps: RegulatoryServiceDeps) {
         }
         if (decision.decision === 'APPROVE') await changed(tx, 'assignment', id);
       }).catch(translate);
+      // Classes changed (or will on a date): devices must see a new offline catalogue version at once.
+      if (decision.decision === 'APPROVE') await catalog.invalidateOfflineVersion();
     },
 
     async listAssignments(opsPersonId: string, state: 'PROPOSED' | 'APPROVED' | 'REJECTED') {

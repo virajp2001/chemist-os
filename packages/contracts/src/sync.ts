@@ -28,7 +28,12 @@ export const HLC_PATTERN = /^(\d{13})-(\d{4})-([0-9a-f-]{36})$/;
 export const hlcSchema = z.string().regex(HLC_PATTERN, 'invalid HLC');
 
 /** Command types the server knows. Grows with each release (R1 adds billing, stock, khata). */
-export const syncCommandTypeSchema = z.enum(['shop.updateProfile']);
+export const syncCommandTypeSchema = z.enum([
+  'shop.updateProfile',
+  'inventory.addSku',
+  'inventory.addLocalItem',
+  'inventory.updateSku'
+]);
 export type SyncCommandType = z.infer<typeof syncCommandTypeSchema>;
 
 export const syncOpSchema = z.object({
@@ -103,11 +108,27 @@ export const syncPullQuerySchema = z.object({
 });
 export type SyncPullQuery = z.infer<typeof syncPullQuerySchema>;
 
-export const syncEntitySchema = z.enum(['shop', 'membership', 'pharmacist', 'drug_licence']);
+/**
+ * Entities this version of the contract knows (and the server emits). Grows with each release, so it is NOT the
+ * wire format: see `syncEntityNameSchema`.
+ */
+export const syncEntitySchema = z.enum(['shop', 'membership', 'pharmacist', 'drug_licence', 'shop_sku']);
 export type SyncEntity = z.infer<typeof syncEntitySchema>;
 
+/**
+ * An entity name on the wire. Clients must accept names they do not know, because a newer server adds entities
+ * (every R1 sprint does) while older app versions are still in the field: a device skips and reports such
+ * changes instead of failing the whole pull. The server only ever emits `syncEntitySchema` names.
+ */
+export const SYNC_ENTITY_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+export const syncEntityNameSchema = z.string().regex(SYNC_ENTITY_NAME_PATTERN, 'entity name like "shop_sku"');
+
+/** True if this contract version knows the entity. */
+export const isKnownSyncEntity = (name: string): name is SyncEntity => syncEntitySchema.safeParse(name).success;
+
 export const syncChangeSchema = z.object({
-  entity: syncEntitySchema,
+  /** Free string (forward compatible): see `syncEntityNameSchema`. Narrow with `isKnownSyncEntity`. */
+  entity: syncEntityNameSchema,
   id: z.string(),
   /**
    * Monotonic per entity: a later write to the same row always has a larger version. Changes arrive in a

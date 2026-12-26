@@ -18,6 +18,7 @@ import {
   backoffDelay,
   createHlc,
   createOutbox,
+  createFetchTransport,
   createSyncEngine,
   utf8ByteLength,
   type OutboxStore,
@@ -403,6 +404,35 @@ describe('pull', () => {
     expect(second.pulled).toBe(150);
     expect(seen[2]).toEqual(seen[1]); // the failed page is delivered again, not skipped
     expect(await cursors.get(SHOP)).toBe('c250');
+  });
+
+  it('hands changes for entities it does not know to applyChanges and advances the cursor (newer server)', async () => {
+    // Through the real fetch transport, so the wire contract itself is exercised.
+    const page = {
+      changes: [
+        { entity: 'shop', id: 'row-1', version: '1', op: 'UPSERT', data: { n: 1 } },
+        { entity: 'stock_batch', id: 'b-1', version: '2', op: 'UPSERT', data: { qty: 3 } }
+      ],
+      cursor: 'c2',
+      hasMore: false,
+      serverTime: SERVER_TIME
+    };
+    const transport = createFetchTransport({
+      baseUrl: 'https://api.test',
+      getAccessToken: () => 'token',
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        text: async () => JSON.stringify(page)
+      })
+    });
+    const { engine, applied, cursors } = setup({ transport });
+    const report = await engine.syncOnce();
+    expect(report.error).toBeUndefined();
+    expect(report).toMatchObject({ pulled: 2, pages: 1 });
+    expect(applied).toEqual([page.changes]);
+    expect(await cursors.get(SHOP)).toBe('c2');
   });
 
   it('stops at maxPullPages and reports hasMore', async () => {

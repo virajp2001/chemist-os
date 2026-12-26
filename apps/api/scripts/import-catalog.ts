@@ -13,6 +13,7 @@
  * their classification through the ops maker-checker API first.
  */
 import { existsSync, readFileSync } from 'node:fs';
+import { Redis } from 'ioredis';
 import pg from 'pg';
 import type { CatalogImport } from '@chemist/contracts';
 import { parseCatalogImport } from '../src/modules/catalog/catalog-import.js';
@@ -21,6 +22,7 @@ import {
   runCatalogImport,
   type UpsertCounts
 } from '../src/modules/catalog/catalog-import-db.js';
+import { CATALOG_RULES } from '../src/modules/catalog/catalog.service.js';
 
 if (existsSync('.env')) process.loadEnvFile('.env');
 
@@ -34,6 +36,29 @@ if (!file || !url) {
     'usage: catalog:import -- <catalog.json> [--dry-run] [--allow-reclassify]   (needs MIGRATE_DATABASE_URL)'
   );
   process.exit(2);
+}
+
+/**
+ * Make devices see the new offline catalogue version at once: bump the cache generation the API reads (REDIS_URL).
+ * Without it, or if the cache is down, the cached version expires within CATALOG_RULES.offlineVersionCacheSeconds.
+ */
+async function bumpOfflineVersion(): Promise<void> {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl) {
+    console.warn(
+      `note: REDIS_URL not set; devices see the new catalogue within ${CATALOG_RULES.offlineVersionCacheSeconds} s`
+    );
+    return;
+  }
+  const redis = new Redis(redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1, connectTimeout: 2_000 });
+  try {
+    await redis.connect();
+    await redis.incr(CATALOG_RULES.offlineVersionGenerationKey);
+  } catch (err) {
+    console.warn(`note: could not bump the offline catalogue cache (${err instanceof Error ? err.message : err})`);
+  } finally {
+    redis.disconnect();
+  }
 }
 
 const line = (label: string, c: UpsertCounts) =>
@@ -68,6 +93,7 @@ try {
   console.log(line('brands', counts.brands));
   console.log(`ingredients ${counts.ingredients} rows written`);
   console.log(dryRun ? 'dry run: rolled back, nothing written' : 'imported');
+  if (!dryRun) await bumpOfflineVersion();
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   process.exitCode = 1;

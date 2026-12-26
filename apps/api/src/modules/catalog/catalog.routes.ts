@@ -5,6 +5,7 @@ import {
   catalogSearchQuerySchema,
   decisionBodySchema,
   engageKillSwitchBodySchema,
+  offlineCatalogQuerySchema,
   proposeAssignmentBodySchema,
   proposePolicyBodySchema
 } from '@chemist/contracts';
@@ -45,6 +46,18 @@ export async function catalogRoutes(app: FastifyInstance, opts: CatalogRoutesOpt
   app.get('/catalog/brands/:id', signedIn, async (req) => {
     const { state } = validate(brandDetailQuerySchema, req.query);
     return catalog.brand(idParam(req, 'Medicine'), state);
+  });
+
+  /**
+   * The device's offline catalogue, page by page: registered sync devices only. Order matters: the per-person
+   * limits (cache only) run first, then validation, then the device check (database), then the page.
+   */
+  app.get('/catalog/offline', signedIn, async (req, reply) => {
+    await catalog.offlineRateLimit(me(req));
+    const query = validate(offlineCatalogQuerySchema, req.query);
+    await guards.assertSyncDevice(authOf(req), query.deviceId, 'sync.use');
+    reply.header('cache-control', 'private, no-store');
+    return catalog.offlinePage(query);
   });
 
   /** Channel rules and active kill switches for devices to evaluate offline. Conditional GET via ETag. */

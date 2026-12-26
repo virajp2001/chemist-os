@@ -18,7 +18,7 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  schemas  = ["identity", "shop", "platform", "ref", "sync", "catalog", "regulatory"]
+  schemas  = ["identity", "shop", "platform", "ref", "sync", "catalog", "regulatory", "inventory"]
 }
 
 // ───────────────────────────── identity ─────────────────────────────
@@ -80,6 +80,7 @@ model Membership {
   shop        Shop         @relation(fields: [shopId], references: [id], onDelete: Restrict)
   person      Person       @relation(fields: [personId], references: [id], onDelete: Restrict)
   pharmacists Pharmacist[]
+  skusCreated ShopSku[]
 
   @@id([shopId, id])
   @@unique([shopId, personId])
@@ -251,6 +252,7 @@ model Shop {
   auditHead            AuditHead?
   auditLog             AuditEntry[]
   verificationRequests VerificationRequest[]
+  skus                 ShopSku[]
   state                State                 @relation(fields: [stateCode], references: [code], onDelete: Restrict)
   district             District              @relation(fields: [districtLgdCode], references: [lgdCode], onDelete: Restrict)
 
@@ -676,6 +678,8 @@ model BrandProduct {
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   generic          GenericProduct?  @relation(fields: [genericProductId], references: [id], onDelete: Restrict)
   taxRates         TaxRate[]
+  shopSkus         ShopSku[]
+  curationLinks    CurationItem[]
 
   @@index([genericProductId])
   @@index([brandName(ops: raw("gin_trgm_ops"))], type: Gin, map: "brand_product_name_trgm")
@@ -809,4 +813,112 @@ model KillSwitch {
   @@index([flagKey])
   @@map("kill_switch")
   @@schema("regulatory")
+}
+
+// ───────────────────────────── inventory (R1-S1, architecture §B.5) ─────────────────────────────
+
+/// One item a shop stocks: a master brand pack, or a shop-local item (no brand) that stays blocked from sale
+/// until the catalogue team links it to a classified brand pack. Ids come from the device (created offline).
+/// One active row per (shop, brand) and, among unlinked items, per case-insensitive local name (partial unique
+/// indexes in the migration). Quantities are in base units (tablet, ml, ...).
+model ShopSku {
+  shopId            String         @map("shop_id") @db.Uuid
+  id                String         @db.Uuid
+  brandProductId    String?        @map("brand_product_id") @db.Uuid
+  localName         String?        @map("local_name") @db.VarChar(200)
+  localManufacturer String?        @map("local_manufacturer") @db.VarChar(200)
+  localPackLabel    String?        @map("local_pack_label") @db.VarChar(80)
+  unitsPerPack      Int            @map("units_per_pack")
+  baseUnit          BaseUnit       @map("base_unit")
+  rack              String?        @db.VarChar(40)
+  reorderLevelBase  Int            @default(0) @map("reorder_level_base")
+  active            Boolean        @default(true)
+  /// Membership that added it.
+  createdBy         String         @map("created_by") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Set by the database on every real change (trigger), never by the caller.
+  updatedAt         DateTime       @default(now()) @map("updated_at") @db.Timestamptz(3)
+  shop              Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  brand             BrandProduct?  @relation(fields: [brandProductId], references: [id], onDelete: Restrict)
+  creator           Membership     @relation(fields: [shopId, createdBy], references: [shopId, id], onDelete: Restrict)
+  curation          CurationItem[]
+  aliases           SkuAlias[]
+
+  @@id([shopId, id])
+  @@index([brandProductId])
+  @@map("shop_sku")
+  @@schema("inventory")
+}
+
+/// A device-made SKU id that an add command merged onto an existing item (two devices added the same medicine
+/// offline). Written in the same transaction as the merge, so later ops in the same push batch that still carry the
+/// device's id resolve to the real item. Every inventory command resolves ids through it (one resolver,
+/// `findShopSku`). Append-only, shop-owned (RLS), never sent to devices (they learn the id from the push result).
+model SkuAlias {
+  shopId    String   @map("shop_id") @db.Uuid
+  /// The id the device created.
+  aliasId   String   @map("alias_id") @db.Uuid
+  /// The item the shop already had.
+  skuId     String   @map("sku_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  sku       ShopSku  @relation(fields: [shopId, skuId], references: [shopId, id], onDelete: Restrict)
+
+  @@id([shopId, aliasId])
+  @@index([shopId, skuId])
+  @@map("sku_alias")
+  @@schema("inventory")
+}
+
+enum CurationState {
+  PROPOSED
+  LINK_PROPOSED
+  LINKED
+  REJECTED
+
+  @@map("curation_state")
+  @@schema("catalog")
+}
+
+enum CurationRejectReason {
+  NOT_A_MEDICINE
+  DUPLICATE
+  INSUFFICIENT_DETAIL
+  OTHER
+
+  @@map("curation_reject_reason")
+  @@schema("catalog")
+}
+
+/// Catalogue team queue for shop-local items: PROPOSED → LINK_PROPOSED (editor) → LINKED (a different approver),
+/// or REJECTED. Shop-owned (the shop inserts and reads its own rows); ops roles read and decide.
+model CurationItem {
+  shopId               String                @map("shop_id") @db.Uuid
+  id                   String                @db.Uuid
+  shopSkuId            String                @map("shop_sku_id") @db.Uuid
+  proposedName         String                @map("proposed_name") @db.VarChar(200)
+  proposedManufacturer String?               @map("proposed_manufacturer") @db.VarChar(200)
+  proposedPackLabel    String?               @map("proposed_pack_label") @db.VarChar(80)
+  proposedComposition  String?               @map("proposed_composition") @db.VarChar(400)
+  gtin                 String?               @db.VarChar(14)
+  unitsPerPack         Int                   @map("units_per_pack")
+  baseUnit             BaseUnit              @map("base_unit")
+  state                CurationState         @default(PROPOSED)
+  linkBrandProductId   String?               @map("link_brand_product_id") @db.Uuid
+  linkProposedBy       String?               @map("link_proposed_by") @db.Uuid
+  linkProposedAt       DateTime?             @map("link_proposed_at") @db.Timestamptz(3)
+  decidedBy            String?               @map("decided_by") @db.Uuid
+  decidedAt            DateTime?             @map("decided_at") @db.Timestamptz(3)
+  rejectReason         CurationRejectReason? @map("reject_reason")
+  rejectNote           String?               @map("reject_note") @db.VarChar(500)
+  createdAt            DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  sku                  ShopSku               @relation(fields: [shopId, shopSkuId], references: [shopId, id], onDelete: Restrict)
+  linkBrand            BrandProduct?         @relation(fields: [linkBrandProductId], references: [id], onDelete: Restrict)
+
+  @@id([shopId, id])
+  @@unique([shopId, shopSkuId])
+  @@index([id])
+  @@index([state, id])
+  @@index([linkBrandProductId])
+  @@map("curation_item")
+  @@schema("catalog")
 }

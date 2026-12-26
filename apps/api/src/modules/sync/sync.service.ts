@@ -5,6 +5,7 @@ import {
   SYNC_LIMITS,
   type SyncChange,
   type SyncCommandType,
+  type SyncEntity,
   type SyncFlag,
   type SyncOp,
   type SyncOpResult,
@@ -75,7 +76,8 @@ interface StoredOp {
 interface FeedRow {
   id: string;
   txid: string;
-  entity: SyncChange['entity'];
+  /** Only entities this contract version knows: every capture trigger names one (checked by the integration tests). */
+  entity: SyncEntity;
   entity_id: string;
   op: SyncChange['op'];
   data: Record<string, unknown> | null;

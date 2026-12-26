@@ -34,7 +34,7 @@ describe('database guard rails', () => {
       FROM pg_class c
       JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE c.relkind = 'r'
-        AND n.nspname IN ('identity', 'shop', 'platform')
+        AND n.nspname IN ('identity', 'shop', 'platform', 'sync', 'catalog', 'inventory')
         AND (EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'shop_id' AND NOT a.attisdropped)
              OR (n.nspname = 'shop' AND c.relname = 'shop'))
       ORDER BY 1`);

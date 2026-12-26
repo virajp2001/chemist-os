@@ -5,6 +5,7 @@ import {
   ErrorCode,
   meResponseSchema,
   shopDetailSchema,
+  syncEntitySchema,
   syncPullResponseSchema,
   syncPushResponseSchema,
   type ShopDetail,
@@ -334,7 +335,7 @@ describe('push', () => {
     const errors: unknown[] = [];
     const service = createSyncService({
       db: h.db,
-      commands: { 'shop.updateProfile': failing },
+      commands: { 'shop.updateProfile': failing } as never, // only this command is exercised
       log: { error: (o: unknown) => errors.push(o) } as never
     });
     const ops = [op(d.deviceId, 'shop.updateProfile', {}), op(d.deviceId, 'shop.updateProfile', {})];
@@ -360,7 +361,7 @@ describe('database errors', () => {
     const logs: unknown[] = [];
     const service = createSyncService({
       db: h.db,
-      commands: { 'shop.updateProfile': handler },
+      commands: { 'shop.updateProfile': handler } as never, // only this command is exercised
       log: { error: (o: unknown) => logs.push(o), warn: (o: unknown) => logs.push(o) } as never
     });
     const run = (ops: SyncOp[]) =>
@@ -503,6 +504,25 @@ describe('pull', () => {
     await expect(
       withShop(h.db, a.shopId, (tx) => tx.$executeRaw`UPDATE sync.device SET revoked_at = NULL`)
     ).rejects.toThrow(/permission denied/);
+  });
+
+  it('only emits entities this contract version knows (clients accept unknown names, the server never sends one)', async () => {
+    // Every change-capture trigger names its entity; each must be in syncEntitySchema, and each schema entity
+    // must have a trigger. Adding a captured table without extending the contract fails here.
+    const { rows } = await owner.query<{ def: string }>(`
+      SELECT pg_get_triggerdef(t.oid) AS def FROM pg_trigger t
+      JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'sync' AND p.proname = 'capture_change' AND NOT t.tgisinternal`);
+    const captured = rows.map((r) => /capture_change\('[^']*', '([^']*)'/.exec(r.def)?.[1]);
+    expect([...new Set(captured)].sort()).toEqual([...syncEntitySchema.options].sort());
+    // And what a pull actually returns parses with the closed list.
+    const d = await ownerDevice();
+    await push(d, [op(d.deviceId, 'shop.updateProfile', { name: 'Known Entity Medical' })]);
+    const { changes } = await pullAll(d);
+    expect(changes.length).toBeGreaterThan(0);
+    for (const c of changes) expect(syncEntitySchema.safeParse(c.entity).success, c.entity).toBe(true);
+    const { rows: logged } = await owner.query<{ entity: string }>(`SELECT DISTINCT entity FROM sync.change_log`);
+    for (const { entity } of logged) expect(syncEntitySchema.options, entity).toContain(entity);
   });
 
   it('sends only allow-listed columns, and fails here when a captured table gains a column', async () => {
